@@ -126,6 +126,8 @@
   let host = eventRoom ? eventRoom.host : params.has('host');
   document.querySelector('main').classList.toggle('projector',host);
   let state, lastView, mediaPhase, rolePhase, activeShare, busy = false;
+  let requestFinished = Promise.resolve();
+  let actionQueued = false;
   const timerStage = el('timer-stage');
   const fullscreenButton = el('timer-fullscreen');
   fullscreenButton.onclick = async () => {
@@ -341,8 +343,15 @@
     if ([1,9].includes(s.phase)) add(content, 'p', '공용 화면에서 영상을 함께 시청하세요.');
   }
   async function sync(action) {
-    if (busy) return;
+    if (busy) {
+      if (!action || actionQueued) return false;
+      actionQueued = true;
+      await requestFinished;
+      actionQueued = false;
+    }
     busy = true;
+    let finishRequest;
+    requestFinished = new Promise(resolve => { finishRequest = resolve; });
     try {
       const endpoint = eventRoom ? eventRoom.path + '/state' : '/state?' + params;
       const response = await fetch(endpoint, action ? { method: 'POST', body: JSON.stringify(action) } : {});
@@ -357,7 +366,10 @@
       if (el('card-dialog').open) el('card-error').textContent = error.message;
       if (shareDialog.open) el('share-error').textContent = error.message;
       return false;
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+      finishRequest();
+    }
   }
   el('save').onclick = () => {
     try { sync({ ...JSON.parse(el('config').value),type:'setup' }); }
