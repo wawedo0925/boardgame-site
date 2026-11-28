@@ -268,6 +268,8 @@
     if (host) {
       const box = add(content, 'section', '');
       add(box, 'h2', '참가자 ' + s.audience.length + '명');
+      if (s.phase === 7 && s.convicted != null) add(box,'p','구속 확정 · ' + s.roles[s.convicted]);
+      else if (s.phase === 7 && s.voteRound > 1) add(box,'p', s.voteRound + '차 투표 · 공동 1위 후보만 선택 가능');
       for (const p of s.audience) {
         add(box, 'p', p.name + (p.vote ? ' · 투표 ' + p.vote : '') + (p.action ? ' · 행동 ' + p.action : ''));
         if (s.phase === 0 && Number.isInteger(p.role)) {
@@ -322,12 +324,13 @@
     }
     if (s.phase === 7) {
       const box = add(content, 'section', '');
-      add(box, 'h2', s.vote != null ? '투표 완료' : '용의자 선택');
-      if (s.vote == null) {
+      add(box, 'h2', s.convicted != null ? '투표 결과 확정' : s.vote != null ? '투표 완료' : s.voteRound > 1 ? '재투표 · 공동 1위 중 선택' : '용의자 선택');
+      if (s.convicted != null) add(box,'p','구속 대상 · ' + s.roles[s.convicted]);
+      else if (s.vote == null) {
         const choices = add(box,'div','');
         choices.className = 'choices';
         s.nominees.forEach(({role, memberName}) => {
-          button(choices, s.roles[role] + (memberName ? ' (' + memberName + ')' : ''), { type: 'vote', role });
+          button(choices, s.roles[role] + (memberName ? ' (' + memberName + ')' : ''), { type: 'vote', role, round:s.voteRound });
         });
       }
     }

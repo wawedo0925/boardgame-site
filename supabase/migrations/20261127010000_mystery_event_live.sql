@@ -6,6 +6,9 @@ create table public.mystery_event_live (
   roles jsonb not null default '[]',
   cards jsonb not null default '[]',
   players jsonb not null default '{}',
+  runoff jsonb not null default '[]',
+  vote_round integer not null default 1,
+  convicted integer,
   ending jsonb not null default '[]'
 );
 alter table public.mystery_event_live enable row level security;
@@ -28,6 +31,7 @@ declare
   held jsonb;
   action_options jsonb;
   action_name text;
+  leaders jsonb;
   idx integer;
   role_idx integer;
   now_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000);
@@ -97,6 +101,7 @@ begin
       room.players := jsonb_set(room.players,array[sender,'role'],to_jsonb(idx));
     when 'advance' then
       if not host or room.phase>=9 or (p_input->>'phase')::integer is distinct from room.phase then raise exception '현재 단계에서는 진행할 수 없습니다.'; end if;
+      if room.phase=7 and room.convicted is null and not solo then raise exception '모든 참가자의 투표와 재투표를 마쳐 주세요.'; end if;
       if room.phase=0 and (select count(*) from jsonb_each(room.players)) < (case when solo then 1 else 2 end) then
         raise exception '시작에 필요한 참가자가 아직 입장하지 않았습니다.';
       end if;
@@ -148,9 +153,26 @@ begin
       room.players := jsonb_set(room.players,array[sender],other || jsonb_build_object('shares',other->'shares'-idx::text));
     when 'vote' then
       idx := (p_input->>'role')::integer;
-      if me is null or room.phase<>7 or me ? 'vote' or not exists(select 1 from jsonb_each(room.players) p where (p.value->>'role')::integer=idx)
+      if me is null or room.phase<>7 or room.convicted is not null or me ? 'vote'
+        or (case when room.vote_round>1 then (p_input->>'round')::integer is distinct from room.vote_round else false end)
+        or (room.runoff<>'[]' and not (room.runoff @> jsonb_build_array(idx)))
+        or not exists(select 1 from jsonb_each(room.players) p where (p.value->>'role')::integer=idx)
       then raise exception '투표할 수 없습니다.'; end if;
       room.players := jsonb_set(room.players,array[uid::text],me || jsonb_build_object('vote',idx));
+      if not exists(select 1 from jsonb_each(room.players) p where not (p.value ? 'vote')) then
+        with counts as (
+          select (value->>'vote')::integer as candidate, count(*) as votes
+          from jsonb_each(room.players) group by 1
+        )
+        select jsonb_agg(candidate order by candidate) into leaders from counts where votes=(select max(votes) from counts);
+        if jsonb_array_length(leaders)=1 then
+          room.convicted := (leaders->>0)::integer;
+        else
+          room.runoff := leaders;
+          room.vote_round := room.vote_round+1;
+          select jsonb_object_agg(key,value-'vote') into room.players from jsonb_each(room.players);
+        end if;
+      end if;
     when 'action' then
       if me is null or room.phase<>8 or me ? 'action' then raise exception '행동을 제출할 수 없습니다.'; end if;
       if p_input->>'choice'='none' then
@@ -174,7 +196,8 @@ begin
       room.players := jsonb_set(room.players,array[uid::text],me || jsonb_build_object('action',action_name));
     else raise exception '지원하지 않는 요청입니다.';
     end case;
-    update public.mystery_event_live set phase=room.phase,deadline=room.deadline,roles=room.roles,cards=room.cards,players=room.players,ending=room.ending where event_id=p_event_id;
+    update public.mystery_event_live set phase=room.phase,deadline=room.deadline,roles=room.roles,cards=room.cards,players=room.players,
+      runoff=room.runoff,vote_round=room.vote_round,convicted=room.convicted,ending=room.ending where event_id=p_event_id;
   else
     select * into room from public.mystery_event_live where event_id=p_event_id;
   end if;
@@ -185,7 +208,9 @@ begin
     'role',case when role_idx is null then null when room.phase>=2 then room.roles->role_idx else jsonb_build_object('name',room.roles->role_idx->>'name') end,
     'roles',coalesce((select jsonb_agg(r->>'name' order by n) from jsonb_array_elements(room.roles) with ordinality as r(r,n)),'[]'),
     'taken',coalesce((select jsonb_agg(value->'role') from jsonb_each(room.players)),'[]'),
-    'nominees',case when room.phase=7 then coalesce((select jsonb_agg(jsonb_build_object('role',value->'role','memberName',value->'memberName')) from jsonb_each(room.players)),'[]') else '[]'::jsonb end,
+    'voteRound',room.vote_round,'convicted',room.convicted,
+    'nominees',case when room.phase=7 then coalesce((select jsonb_agg(jsonb_build_object('role',value->'role','memberName',value->'memberName'))
+      from jsonb_each(room.players) where room.runoff='[]' or room.runoff @> jsonb_build_array((value->>'role')::integer)),'[]') else '[]'::jsonb end,
     'tokens',me->'tokens','vote',me->'vote','action',me->'action',
     'actionOptions',case when room.phase=8 and me is not null then coalesce(room.roles->role_idx->'actions',
       case when solo then '[{"label":"단서 확인","target":false},{"label":"다른 참가자에게 질문","target":true}]'::jsonb else '[]'::jsonb end)
