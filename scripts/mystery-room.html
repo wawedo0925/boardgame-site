@@ -92,6 +92,7 @@
   <section id="setup" hidden>
     <label for="config">직접 작성한 역할과 조사 카드</label>
     <p>owner는 역할 순서 번호입니다. 첫 역할은 0, 공용 카드는 null입니다.</p>
+    <p>역할별 행동은 actions에 등록하세요. 예: <code>[{"label":"단서 확인","target":false},{"label":"질문","target":true}]</code></p>
     <textarea id="config">{"roles":[{"name":"기록관","text":"도서관 방문 기록을 조사하세요."},{"name":"정원사","text":"온실에서 일어난 일을 알아보세요."}],"cards":[{"owner":0,"label":"기록관 방","text":"닫힌 서랍에 열쇠가 있습니다."},{"owner":1,"label":"정원사 방","text":"창문 아래 젖은 발자국이 있습니다."},{"owner":null,"label":"온실","text":"탁자 위 시계가 멈춰 있습니다."}]}</textarea>
     <button id="save">설정 저장</button>
   </section>
@@ -333,11 +334,23 @@
     if (s.phase === 8) {
       const box = add(content, 'section', '');
       add(box, 'h2', s.action ? '행동 제출 완료' : '내 행동 제출');
-      if (!s.action) {
-        const input = add(box, 'textarea', '');
-        input.setAttribute('aria-label', '행동 내용');
-        input.maxLength = 400;
-        add(box, 'button', '행동 제출').onclick = () => sync({ type: 'action', text: input.value });
+      if (s.action) add(box, 'p', s.action);
+      else {
+        const choices = add(box, 'div', '');
+        choices.className = 'choices';
+        const targetBox = add(box, 'div', '');
+        (s.actionOptions ?? []).forEach(({label,target},choice) => {
+          if (!target) return button(choices,label,{type:'action',choice});
+          add(choices,'button',label).onclick = () => {
+            targetBox.replaceChildren();
+            add(targetBox,'h3',label + ' · 대상 선택');
+            const targets = s.actionTargets ?? [];
+            if (!targets.length) add(targetBox,'p','선택할 수 있는 다른 참가자가 없어요.');
+            targets.forEach(({role,memberName}) => button(targetBox,
+              s.roles[role] + ' (' + memberName + ')',{type:'action',choice,target:role}));
+          };
+        });
+        button(choices,'행동 없음',{type:'action',choice:'none'});
       }
     }
     if ([1,9].includes(s.phase)) add(content, 'p', '공용 화면에서 영상을 함께 시청하세요.');

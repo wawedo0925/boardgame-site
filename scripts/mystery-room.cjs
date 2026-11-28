@@ -44,6 +44,9 @@ function publicState(player, host) {
       c.owner !== player.role && !player.seen.has(i) ? [{ i, source: c.owner == null ? '공용 조사' : roles[c.owner].name + '의 방' }] : []) : [],
     vote: player?.vote,
     action: player?.action,
+    actionOptions: player && phase === 8 ? roles[player.role].actions ?? [] : [],
+    actionTargets: player && phase === 8 ? [...players.values()].filter(p => p !== player)
+      .map(({role,memberName}) => ({role,memberName})) : [],
     ending: phase === 9 ? ending : [],
     audience: host ? [...players.values()].map(p => ({
       role: p.role,
@@ -57,6 +60,8 @@ function configure(data) {
       new Set(data.roles.map(r => r.name)).size !== data.roles.length) throw Error('서로 다른 역할 이름과 역할 설명을 입력하세요.');
   if (!Array.isArray(data.cards) || !data.cards.every(c => typeof c.label === 'string' && typeof c.text === 'string' &&
       (c.owner === null || Number.isInteger(c.owner) && c.owner >= 0 && c.owner < data.roles.length))) throw Error('카드의 소유 역할 번호를 확인하세요.');
+  if (!data.roles.every(r => r.actions === undefined || Array.isArray(r.actions) && r.actions.every(a =>
+    typeof a?.label === 'string' && a.label.trim() && a.label.trim().length <= 60 && a.label.trim() !== '행동 없음' && typeof a.target === 'boolean'))) throw Error('역할별 행동 설정을 확인하세요.');
   ({ roles, cards } = data);
 }
 function sendVideo(req, res, key, host) {
@@ -148,8 +153,19 @@ const server = http.createServer(async (req, res) => {
         if (!Number.isInteger(data.role) || ![...players.values()].some(p => p.role === data.role)) throw Error('참가 중인 역할을 선택하세요.');
         player.vote = data.role;
       } else if (data.type === 'action' && phase === 8 && player && player.action == null) {
-        if (typeof data.text !== 'string' || !data.text.trim() || data.text.length > 400) throw Error('행동을 입력하세요.');
-        player.action = data.text.trim();
+        if (data.choice === 'none') player.action = '행동 없음';
+        else {
+          const option = roles[player.role].actions?.[data.choice];
+          if (!Number.isInteger(data.choice) || data.choice < 0 || !option) throw Error('내 역할에 등록된 행동을 선택하세요.');
+          if (option.target) {
+            const target = [...players.values()].find(p => p !== player && p.role === data.target);
+            if (!target) throw Error('다른 참가자를 대상으로 선택하세요.');
+            player.action = option.label + ' → ' + roles[target.role].name + ' (' + target.memberName + ')';
+          } else {
+            if (data.target != null) throw Error('이 행동에는 대상이 필요하지 않습니다.');
+            player.action = option.label;
+          }
+        }
       } else throw Error('현재 단계에서 할 수 없는 작업입니다.');
     }
     res.end(JSON.stringify(publicState(player, host)));
