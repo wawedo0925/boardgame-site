@@ -11,13 +11,14 @@ create table public.mystery_event_live (
 alter table public.mystery_event_live enable row level security;
 revoke all on public.mystery_event_live from anon, authenticated;
 
-create function public.mystery_event_step(p_event_id uuid, p_input jsonb default null)
+create or replace function public.mystery_event_step(p_event_id uuid, p_input jsonb default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := auth.uid();
   host boolean;
   can_open boolean;
   enrolled boolean;
+  solo boolean := p_event_id='eaa7b6c3-8435-4f18-9544-318325b51f27'::uuid;
   room public.mystery_event_live%rowtype;
   me jsonb;
   item jsonb;
@@ -68,7 +69,7 @@ begin
       room.roles := p_input->'roles'; room.cards := p_input->'cards';
     when 'join' then
       idx := (p_input->>'role')::integer;
-      if not enrolled or host or room.phase<>0 or me is not null or idx is null or idx<0 or room.roles->idx is null
+      if (not enrolled and not (solo and host)) or (host and not solo) or room.phase<>0 or me is not null or idx is null or idx<0 or room.roles->idx is null
         or exists(select 1 from jsonb_each(room.players) p where (p.value->>'role')::integer=idx)
       then raise exception '선택할 수 없는 역할입니다.'; end if;
       room.players := room.players || jsonb_build_object(uid::text,jsonb_build_object('role',idx,'tokens',0,'seen','[]'::jsonb,
@@ -84,7 +85,9 @@ begin
       room.players := jsonb_set(room.players,array[sender,'role'],to_jsonb(idx));
     when 'advance' then
       if not host or room.phase>=9 or (p_input->>'phase')::integer is distinct from room.phase then raise exception '현재 단계에서는 진행할 수 없습니다.'; end if;
-      if room.phase=0 and (select count(*) from jsonb_each(room.players))<2 then raise exception '두 명 이상 입장해야 시작할 수 있습니다.'; end if;
+      if room.phase=0 and (select count(*) from jsonb_each(room.players)) < (case when solo then 1 else 2 end) then
+        raise exception '시작에 필요한 참가자가 아직 입장하지 않았습니다.';
+      end if;
       if room.phase=8 then
         if coalesce(p_input->>'voteResult','') not in ('A','B') or coalesce(p_input->>'actionResult','') not in ('X','Y1','Y1H','Y2','Y3') then raise exception '확정된 결말을 선택하세요.'; end if;
         room.ending := jsonb_build_array(p_input->>'voteResult', p_input->>'actionResult');
@@ -149,7 +152,7 @@ begin
   me := room.players->uid::text;
   role_idx := (me->>'role')::integer;
   return jsonb_build_object(
-    'host',host,'opened',true,'canOpen',false,'canJoin',enrolled,'phase',room.phase,'label',labels[room.phase+1],'deadline',room.deadline,
+    'host',host,'solo',solo and host,'opened',true,'canOpen',false,'canJoin',enrolled or (solo and host),'phase',room.phase,'label',labels[room.phase+1],'deadline',room.deadline,
     'role',case when role_idx is null then null when room.phase>=2 then room.roles->role_idx else jsonb_build_object('name',room.roles->role_idx->>'name') end,
     'roles',coalesce((select jsonb_agg(r->>'name' order by n) from jsonb_array_elements(room.roles) with ordinality as r(r,n)),'[]'),
     'taken',coalesce((select jsonb_agg(value->'role') from jsonb_each(room.players)),'[]'),

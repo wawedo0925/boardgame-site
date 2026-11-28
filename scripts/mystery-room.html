@@ -236,7 +236,7 @@
     el('results').hidden = s.phase !== 8;
     el('join-name').hidden = !!eventRoom || host || !!s.role || s.phase !== 0 || !s.roles.length;
     el('next').textContent = s.phase === 0 ? '게임 시작' : '다음 단계';
-    const canRead = !host && !!s.role && s.phase >= 2;
+    const canRead = (!host || s.solo) && !!s.role && s.phase >= 2;
     el('character').hidden = !canRead;
     if (canRead) {
       if (s.phase === 2 && rolePhase !== 2) el('character').open = true;
@@ -277,7 +277,7 @@
           add(box,'button','역할 변경').onclick = () => sync({type:'assign_role',from:p.role,role:Number(picker.value)});
         }
       }
-      return;
+      if (!s.solo) return;
     }
     if (!s.role) {
       if (s.phase !== 0) return add(content, 'p', '이미 시작한 방입니다.');
