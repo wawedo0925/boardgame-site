@@ -93,6 +93,10 @@
     <label for="config">직접 작성한 역할과 조사 카드</label>
     <p>owner는 역할 순서 번호입니다. 첫 역할은 0, 공용 카드는 null입니다.</p>
     <p>역할별 행동은 actions에 등록하세요. 예: <code>[{"label":"단서 확인","target":false},{"label":"질문","target":true}]</code></p>
+    <details><summary>자동 판정 설정 형식</summary>
+      <p>역할에 actionOrder(작은 수부터 처리)와 initialState(초기 상태)를 지정할 수 있습니다. 행동의 requireActor와 requireSubject는 성공에 필요한 상태, setState는 성공 시 대상의 상태에 덮어쓸 값입니다. 대상 없는 행동은 자기 상태에 적용됩니다.</p>
+      <p>최상위 resolution에 culpritRole(진범 역할 번호)과 endings를 지정하세요. 예: <code>{"culpritRole":0,"endings":[{"when":{"1":{"safe":true}},"video":"X"},{"when":{},"video":"Y3"}]}</code>. 엔딩 목록은 위에서부터 처음 일치하는 항목을 사용합니다.</p>
+    </details>
     <textarea id="config">{"roles":[{"name":"기록관","text":"도서관 방문 기록을 조사하세요."},{"name":"정원사","text":"온실에서 일어난 일을 알아보세요."}],"cards":[{"owner":0,"label":"기록관 방","text":"닫힌 서랍에 열쇠가 있습니다."},{"owner":1,"label":"정원사 방","text":"창문 아래 젖은 발자국이 있습니다."},{"owner":null,"label":"온실","text":"탁자 위 시계가 멈춰 있습니다."}]}</textarea>
     <button id="save">설정 저장</button>
   </section>
@@ -106,6 +110,7 @@
     <button id="next">다음 단계</button>
   </section>
   <video id="video" controls playsinline hidden></video>
+  <section id="resolution-reveal" hidden aria-live="polite"><h2>행동 판정 결과</h2><ol id="resolution-items"></ol></section>
   <details id="character" hidden><summary id="character-title"></summary><p id="character-text"></p></details>
   <section id="join-name" hidden><label for="member-name">멤버 이름</label><br><input id="member-name" maxlength="30" autocomplete="nickname" required></section>
   <div id="content"></div>
@@ -227,6 +232,20 @@
     }
     play(0);
   }
+  function revealThenPlay(log,queue) {
+    if (!log.length) { media(queue); return; }
+    const panel = el('resolution-reveal');
+    const list = el('resolution-items');
+    list.replaceChildren();
+    panel.hidden = false;
+    function reveal(index) {
+      if (index === log.length) { media(queue); return; }
+      const {role,action,result} = log[index];
+      add(list,'li',role + ' · ' + action + ' — ' + result);
+      setTimeout(() => reveal(index+1),3000);
+    }
+    reveal(0);
+  }
   function view(s) {
     if (eventRoom) host = !!s.host;
     fullscreenButton.hidden = !host || !s.deadline;
@@ -235,7 +254,8 @@
     el('phase').textContent = s.label;
     el('phase-progress').value = s.phase;
     el('setup').hidden = !host || s.phase !== 0 || s.taken.length > 0;
-    el('control').hidden = !host || s.phase === 9;
+    const waitingOnActions = s.phase === 8 && s.automaticResolution && !s.actionsComplete;
+    el('control').hidden = !host || s.phase === 9 || waitingOnActions;
     el('results').hidden = s.phase !== 8;
     el('join-name').hidden = !!eventRoom || host || !!s.role || s.phase !== 0 || !s.roles.length;
     el('next').textContent = s.phase === 0 ? '게임 시작' : '다음 단계';
@@ -249,7 +269,8 @@
     rolePhase = s.phase;
     if (mediaPhase !== s.phase && host) {
       mediaPhase = s.phase;
-      media(s.phase === 1 ? ['opening'] : s.ending);
+      if (s.phase === 9) revealThenPlay(s.resolutionLog ?? [],s.ending);
+      else media(s.phase === 1 ? ['opening'] : []);
     }
     const fingerprint = JSON.stringify(s);
     if (lastView === fingerprint) return;
@@ -268,10 +289,12 @@
     if (host) {
       const box = add(content, 'section', '');
       add(box, 'h2', '참가자 ' + s.audience.length + '명');
+      if (waitingOnActions) add(box,'p','행동 제출을 기다리는 중입니다. 전원이 제출하면 자동 판정합니다.');
+      if (s.phase === 8 && s.automaticResolution && s.actionsComplete) add(box,'p','일치하는 엔딩을 판정할 수 없어 GM 확인이 필요합니다.');
       if (s.phase === 7 && s.convicted != null) add(box,'p','구속 확정 · ' + s.roles[s.convicted]);
       else if (s.phase === 7 && s.voteRound > 1) add(box,'p', s.voteRound + '차 투표 · 공동 1위 후보만 선택 가능');
       for (const p of s.audience) {
-        add(box, 'p', p.name + (p.vote ? ' · 투표 ' + p.vote : '') + (p.action ? ' · 행동 ' + p.action : ''));
+        add(box, 'p', p.name + (p.vote ? ' · 투표 ' + p.vote : '') + (waitingOnActions ? (p.submitted ? ' · 제출 완료' : ' · 제출 대기') : p.action ? ' · 행동 ' + p.action : ''));
         if (s.phase === 0 && Number.isInteger(p.role)) {
           const picker = add(box,'select','');
           picker.setAttribute('aria-label',p.name + ' 역할 변경');
