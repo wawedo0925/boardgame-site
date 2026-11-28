@@ -1,0 +1,188 @@
+create table public.mystery_event_live (
+  event_id uuid primary key references public.events(id) on delete cascade,
+  gm_id uuid not null,
+  phase integer not null default 0,
+  deadline bigint,
+  roles jsonb not null default '[]',
+  cards jsonb not null default '[]',
+  players jsonb not null default '{}',
+  ending jsonb not null default '[]'
+);
+alter table public.mystery_event_live enable row level security;
+revoke all on public.mystery_event_live from anon, authenticated;
+
+create function public.mystery_event_step(p_event_id uuid, p_input jsonb default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  host boolean;
+  can_open boolean;
+  enrolled boolean;
+  room public.mystery_event_live%rowtype;
+  me jsonb;
+  item jsonb;
+  recipient text;
+  sender text;
+  other jsonb;
+  held jsonb;
+  idx integer;
+  role_idx integer;
+  now_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000);
+  labels text[] := array['대기실','오프닝','캐릭터 읽기','첫 번째 조사','첫 번째 토론','두 번째 조사','최종 토론','투표','행동','결말'];
+begin
+  if uid is null or not exists (
+    select 1 from public.events e join public.murder_mysteries w on w.id=e.murder_mystery_id
+    where e.id=p_event_id and e.event_kind='MURDER_MYSTERY' and trim(w.title)='늑대인간 마을의 축제'
+  ) then raise exception '플레이 가능한 일정이 아닙니다.'; end if;
+  can_open := coalesce(public.current_site_role() in ('MAIN_ADMIN','ADMIN'),false);
+  enrolled := exists(select 1 from public.event_participants where event_id=p_event_id and user_id=uid);
+  if p_input->>'type'='open' then
+    if not can_open then raise exception '메인 관리자 또는 관리자만 방을 열 수 있습니다.'; end if;
+    insert into public.mystery_event_live(event_id,gm_id) values(p_event_id,uid) on conflict do nothing;
+  end if;
+  if p_input is not null then
+    select * into room from public.mystery_event_live where event_id=p_event_id for update;
+  else
+    select * into room from public.mystery_event_live where event_id=p_event_id;
+  end if;
+  host := coalesce(room.gm_id=uid,false);
+  if not host and not enrolled and not can_open then raise exception '일정에 참가한 멤버만 입장할 수 있습니다.'; end if;
+  if room.event_id is null then
+    if p_input is not null then raise exception '관리자가 방을 열 때까지 기다려 주세요.'; end if;
+    return jsonb_build_object('opened',false,'canOpen',can_open,'host',false,'phase',0,'label','방 열기 대기',
+      'roles','[]'::jsonb,'taken','[]'::jsonb,'clues','[]'::jsonb,'ending','[]'::jsonb,'audience','[]'::jsonb);
+  end if;
+  if p_input is not null then
+    me := room.players -> uid::text;
+    case p_input->>'type'
+    when 'open' then null;
+    when 'setup' then
+      if not host or room.phase<>0 or room.players<>'{}' then raise exception '참가 전에 진행자가 설정하세요.'; end if;
+      if jsonb_typeof(p_input->'roles') is distinct from 'array' or jsonb_typeof(p_input->'cards') is distinct from 'array' then raise exception '역할과 카드 목록을 입력하세요.'; end if;
+      if jsonb_array_length(p_input->'roles') not between 2 and 16 or jsonb_array_length(p_input->'cards')>150 then raise exception '역할 또는 카드 수를 확인하세요.'; end if;
+      if exists(select 1 from jsonb_array_elements(p_input->'roles') r where coalesce(trim(r->>'name'),'')='' or jsonb_typeof(r->'text') is distinct from 'string')
+        or (select count(distinct r->>'name') from jsonb_array_elements(p_input->'roles') r)<>jsonb_array_length(p_input->'roles')
+        or exists(select 1 from jsonb_array_elements(p_input->'cards') c where coalesce(trim(c->>'label'),'')='' or jsonb_typeof(c->'text') is distinct from 'string'
+          or (c->>'owner' is not null and (c->>'owner' !~ '^\d+$' or (c->>'owner')::integer >= jsonb_array_length(p_input->'roles'))))
+      then raise exception '역할 이름과 카드 내용을 확인하세요.'; end if;
+      room.roles := p_input->'roles'; room.cards := p_input->'cards';
+    when 'join' then
+      idx := (p_input->>'role')::integer;
+      if not enrolled or host or room.phase<>0 or me is not null or idx is null or idx<0 or room.roles->idx is null
+        or exists(select 1 from jsonb_each(room.players) p where (p.value->>'role')::integer=idx)
+      then raise exception '선택할 수 없는 역할입니다.'; end if;
+      room.players := room.players || jsonb_build_object(uid::text,jsonb_build_object('role',idx,'tokens',0,'seen','[]'::jsonb,
+        'memberName',coalesce((select nullif(trim(activity_name),'') from public.profiles where id=uid),'이름 미정')));
+    when 'assign_role' then
+      idx := (p_input->>'role')::integer;
+      role_idx := (p_input->>'from')::integer;
+      if not host or room.phase<>0 or idx is null or idx<0 or room.roles->idx is null then raise exception '대기실에서 GM만 역할을 변경할 수 있습니다.'; end if;
+      select key into sender from jsonb_each(room.players) where (value->>'role')::integer=role_idx;
+      if sender is null then raise exception '참가자의 역할이 이미 변경되었습니다.'; end if;
+      select key into recipient from jsonb_each(room.players) where (value->>'role')::integer=idx;
+      if recipient is not null then room.players := jsonb_set(room.players,array[recipient,'role'],to_jsonb(role_idx)); end if;
+      room.players := jsonb_set(room.players,array[sender,'role'],to_jsonb(idx));
+    when 'advance' then
+      if not host or room.phase>=9 or (p_input->>'phase')::integer is distinct from room.phase then raise exception '현재 단계에서는 진행할 수 없습니다.'; end if;
+      if room.phase=0 and (select count(*) from jsonb_each(room.players))<2 then raise exception '두 명 이상 입장해야 시작할 수 있습니다.'; end if;
+      if room.phase=8 then
+        if coalesce(p_input->>'voteResult','') not in ('A','B') or coalesce(p_input->>'actionResult','') not in ('X','Y1','Y1H','Y2','Y3') then raise exception '확정된 결말을 선택하세요.'; end if;
+        room.ending := jsonb_build_array(p_input->>'voteResult', p_input->>'actionResult');
+      end if;
+      room.phase := room.phase+1;
+      room.deadline := case when room.phase=2 then now_ms+600000 when room.phase in (3,5) then now_ms+1800000 end;
+      if room.phase in (3,5) then
+        select coalesce(jsonb_object_agg(key,value || '{"tokens":4}'::jsonb),'{}') into room.players from jsonb_each(room.players);
+      end if;
+    when 'draw' then
+      idx := (p_input->>'card')::integer;
+      item := room.cards->idx;
+      if me is null or room.phase not in (3,5) or now_ms>=room.deadline or idx is null or idx<0 or item is null
+        or (item->>'owner')::integer=(me->>'role')::integer or (me->>'tokens')::integer<1
+        or me->'seen' @> jsonb_build_array(idx) then raise exception '열람할 수 없는 카드입니다.'; end if;
+      room.players := jsonb_set(room.players,array[uid::text],me || jsonb_build_object('tokens',(me->>'tokens')::integer-1,'seen',me->'seen'||jsonb_build_array(idx),
+        'held',coalesce(me->'held',me->'seen')||jsonb_build_array(idx)));
+    when 'share', 'transfer' then
+      idx := (p_input->>'card')::integer;
+      role_idx := (p_input->>'recipient')::integer;
+      held := coalesce(me->'held',me->'seen');
+      select key,value into recipient,other from jsonb_each(room.players) where (value->>'role')::integer=role_idx;
+      if me is null or room.phase not between 3 and 6 or idx is null or not (held @> jsonb_build_array(idx))
+        or recipient is null or recipient=uid::text
+        or (p_input->>'type'='share' and (room.cards->idx->>'owner')::integer=role_idx)
+      then raise exception '이 카드 또는 상대를 선택할 수 없습니다.'; end if;
+      if p_input->>'type'='share' then
+        if coalesce(me->'shares','{}') ? idx::text then raise exception '먼저 현재 공유를 닫아 주세요.'; end if;
+        me := me || jsonb_build_object('shares',coalesce(me->'shares','{}')||jsonb_build_object(idx::text,recipient));
+      else
+        if coalesce(other->'held',other->'seen') @> jsonb_build_array(idx) then raise exception '상대가 이미 이 카드를 갖고 있습니다.'; end if;
+        me := me || jsonb_build_object('held',coalesce((select jsonb_agg(v) from jsonb_array_elements(held) v where v<>to_jsonb(idx)),'[]'),
+          'shares',coalesce(me->'shares','{}')-idx::text);
+        other := other || jsonb_build_object('held',coalesce(other->'held',other->'seen')||jsonb_build_array(idx),
+          'seen',case when other->'seen' @> jsonb_build_array(idx) then other->'seen' else other->'seen'||jsonb_build_array(idx) end);
+        room.players := jsonb_set(room.players,array[recipient],other);
+      end if;
+      room.players := jsonb_set(room.players,array[uid::text],me);
+    when 'close_share' then
+      idx := (p_input->>'card')::integer;
+      role_idx := (p_input->>'sender')::integer;
+      select key,value into sender,other from jsonb_each(room.players) where (value->>'role')::integer=role_idx;
+      if me is null or sender is null or room.phase not between 3 and 6
+        or other->'shares'->>idx::text is null
+        or (sender<>uid::text and other->'shares'->>idx::text<>uid::text) then raise exception '닫을 수 없는 공유입니다.'; end if;
+      room.players := jsonb_set(room.players,array[sender],other || jsonb_build_object('shares',other->'shares'-idx::text));
+    when 'vote' then
+      idx := (p_input->>'role')::integer;
+      if me is null or room.phase<>7 or me ? 'vote' or not exists(select 1 from jsonb_each(room.players) p where (p.value->>'role')::integer=idx)
+      then raise exception '투표할 수 없습니다.'; end if;
+      room.players := jsonb_set(room.players,array[uid::text],me || jsonb_build_object('vote',idx));
+    when 'action' then
+      if me is null or room.phase<>8 or me ? 'action' or length(coalesce(trim(p_input->>'text'),'')) not between 1 and 400
+      then raise exception '행동을 제출할 수 없습니다.'; end if;
+      room.players := jsonb_set(room.players,array[uid::text],me || jsonb_build_object('action',trim(p_input->>'text')));
+    else raise exception '지원하지 않는 요청입니다.';
+    end case;
+    update public.mystery_event_live set phase=room.phase,deadline=room.deadline,roles=room.roles,cards=room.cards,players=room.players,ending=room.ending where event_id=p_event_id;
+  else
+    select * into room from public.mystery_event_live where event_id=p_event_id;
+  end if;
+  me := room.players->uid::text;
+  role_idx := (me->>'role')::integer;
+  return jsonb_build_object(
+    'host',host,'opened',true,'canOpen',false,'canJoin',enrolled,'phase',room.phase,'label',labels[room.phase+1],'deadline',room.deadline,
+    'role',case when role_idx is null then null when room.phase>=2 then room.roles->role_idx else jsonb_build_object('name',room.roles->role_idx->>'name') end,
+    'roles',coalesce((select jsonb_agg(r->>'name' order by n) from jsonb_array_elements(room.roles) with ordinality as r(r,n)),'[]'),
+    'taken',coalesce((select jsonb_agg(value->'role') from jsonb_each(room.players)),'[]'),
+    'nominees',case when room.phase=7 then coalesce((select jsonb_agg(jsonb_build_object('role',value->'role','memberName',value->'memberName')) from jsonb_each(room.players)),'[]') else '[]'::jsonb end,
+    'tokens',me->'tokens','vote',me->'vote','action',me->'action',
+    'clues',coalesce((select jsonb_agg(room.cards->(i::integer)->>'text' order by n) from jsonb_array_elements_text(coalesce(me->'held',me->'seen')) with ordinality as a(i,n)),'[]'),
+    'hand',coalesce((select jsonb_agg(jsonb_build_object('i',i::integer,'label',room.cards->(i::integer)->>'label',
+      'text',room.cards->(i::integer)->>'text','sharing',coalesce(me->'shares','{}') ? i) order by n)
+      from jsonb_array_elements_text(coalesce(me->'held',me->'seen')) with ordinality as a(i,n)),'[]'),
+    'myRole',role_idx,
+    'recipients',case when me is not null and room.phase between 3 and 6 then coalesce((
+      select jsonb_agg(jsonb_build_object('role',value->'role','memberName',value->'memberName'))
+      from jsonb_each(room.players) where key<>uid::text),'[]') else '[]'::jsonb end,
+    'shared',case when me is not null and room.phase between 3 and 6 then coalesce((
+      select jsonb_agg(jsonb_build_object('i',s.key::integer,'sender',p.value->'role',
+        'label',room.cards->(s.key::integer)->>'label','text',room.cards->(s.key::integer)->>'text'))
+      from jsonb_each(room.players) p cross join lateral jsonb_each_text(p.value->'shares') s
+      where s.value=uid::text),'[]') else '[]'::jsonb end,
+    'cards',case when room.phase in (3,5) and me is not null then coalesce((select jsonb_agg(jsonb_build_object('i',n-1,'source',
+      case when c->>'owner' is null then '공용 조사' else (room.roles->((c->>'owner')::integer)->>'name')||'의 방' end) order by n)
+      from jsonb_array_elements(room.cards) with ordinality as a(c,n)
+      where (c->>'owner')::integer is distinct from role_idx and not (me->'seen' @> jsonb_build_array(n-1))),'[]') else '[]'::jsonb end,
+    'ending',case when room.phase=9 then room.ending else '[]'::jsonb end,
+    'audience',case when host then coalesce((select jsonb_agg(jsonb_build_object(
+      'role',value->'role',
+      'name',(room.roles->((value->>'role')::integer)->>'name')||' ('||(value->>'memberName')||')',
+      'vote',room.roles->((value->>'vote')::integer)->>'name','action',value->>'action')) from jsonb_each(room.players)),'[]') else '[]'::jsonb end
+  );
+end;
+$$;
+revoke all on function public.mystery_event_step(uuid,jsonb) from public, anon;
+grant execute on function public.mystery_event_step(uuid,jsonb) to authenticated;
+
+insert into storage.buckets (id, name, public)
+values ('mystery-event-videos', 'mystery-event-videos', false)
+on conflict (id) do nothing;

@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>미스터리 진행실</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#161715;color:#f3edde;font:17px/1.65 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:28px 16px}h1{font-family:serif;line-height:1.2}h2{font-size:1.3rem}section,details{background:#21221e;border:1px solid #464137;border-radius:12px;padding:16px;margin:12px 0}button,textarea,select{font:inherit;color:inherit;background:#2b2a24;border:1px solid #8d7860;border-radius:8px;padding:9px;margin:5px 0}button{cursor:pointer;background:#dbbd8a;color:#221b11;font-weight:700}textarea,select,video{width:100%}textarea{min-height:120px}p{white-space:pre-wrap}time{color:#e8c68d;font-variant-numeric:tabular-nums}#error{color:#ffb9a8}
+</style>
+<style>
+  .card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px;margin:12px 0}
+  .clue-card{display:grid;place-content:center;min-height:132px;width:100%;margin:0;padding:14px;border:3px double #9c7d53;border-radius:13px;background:#dfca9e;color:#332619;text-align:center;overflow-wrap:anywhere;font-family:Georgia,serif}
+  .clue-card.draw{background:#302b22;color:#f1dcb5}.clue-card:disabled{opacity:.68;cursor:default}
+  .clue-card.card-back{min-height:0;aspect-ratio:2/3;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px;padding:14px 9px;background:radial-gradient(ellipse at 50% 42%,#453c33,#221e1d 75%);color:#f4dfb3;isolation:isolate}
+  .card-back:focus-visible{outline:3px solid #fff2c6;outline-offset:3px}
+  .card-back::before{content:"";position:absolute;inset:5px;border:1px solid #977c50;border-radius:8px;pointer-events:none}
+  .card-back .card-motif{position:relative;display:block;width:min(70%,76px);aspect-ratio:1;border:1px solid #bba06b;border-radius:50%;background:radial-gradient(circle at 49% 35%,#e4c98d 0 16%,transparent 17%),linear-gradient(#312c32,#655a46);overflow:hidden}
+  .card-motif::after{content:"";position:absolute;inset:25% -5% -5%;background:#1e2521;clip-path:polygon(0 100%,0 65%,12% 40%,9% 63%,19% 58%,28% 20%,35% 57%,42% 50%,48% 34%,55% 68%,62% 58%,73% 10%,86% 64%,92% 53%,100% 77%,100% 100%)}
+  .card-back small{font:700 .82rem/1.3 system-ui,sans-serif;color:#ddc79e}
+  .card-grid.card-deck{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+  @media(min-width:620px){.card-grid.card-deck{grid-template-columns:repeat(auto-fill,minmax(135px,1fr))}}
+  dialog{width:min(92vw,420px);border:3px double #9c7d53;border-radius:15px;background:#e9d9b2;color:#332619;padding:20px}
+  dialog::backdrop{background:#000a}dialog select{color:#332619;background:#fff5da}dialog button{margin-right:7px}
+  .shared-card{position:relative;min-height:158px;padding-top:40px}.shared-card button{position:absolute;right:8px;top:3px;margin:0;padding:1px 9px}
+  main.projector{max-width:1200px}
+  .projector #phase{text-align:center;font-size:clamp(1.35rem,3vw,2.5rem);margin-bottom:.3em}
+  .projector #clock:not(:empty){display:block;text-align:center;font-size:clamp(4rem,19vw,16rem);font-weight:850;line-height:1.05;letter-spacing:-.045em;padding:.12em 0 .18em;color:#ffe2a3}
+  .projector #clock.expired{font-size:clamp(3rem,12vw,10rem)}
+  :root{color-scheme:dark;--gold:#e2bf83;--muted:#b7afa3;--line:#ffffff18;--surface:#211f22;--ink:#f6efe4}
+  body{min-height:100svh;background:radial-gradient(ellipse at 50% -6%,#554038 0,transparent 34rem),#151417;color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+  main{max-width:840px;padding:clamp(22px,5vw,52px) clamp(16px,4vw,36px)}
+  main>a{display:inline-block;margin-bottom:12px;font-size:.88rem;text-decoration-color:#a48259;text-underline-offset:4px}
+  h1{margin:.2em 0 .65em;font-family:Georgia,"Batang",serif;font-size:clamp(2rem,6vw,3.75rem);font-weight:700;letter-spacing:-.055em}
+  h2{margin:0 0 .7em;line-height:1.35;font-size:1.23rem;letter-spacing:-.025em}
+  p{margin:.65em 0}
+  section,details{background:linear-gradient(145deg,#252327,var(--surface));border:1px solid var(--line);border-radius:16px;margin:14px 0;padding:clamp(14px,3.5vw,24px);box-shadow:0 12px 30px #08070a26}
+  .stage{position:relative;isolation:isolate;overflow:hidden;border:1px solid #ddac6e45;border-radius:17px;background:radial-gradient(ellipse at 85% 0,#ba80502c,transparent 65%),#292226;padding:clamp(16px,4vw,28px)}
+  .stage::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.36;background:repeating-linear-gradient(132deg,transparent 0 19px,#f3cc9612 20px 21px)}
+  .stage-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 20px}
+  #phase{margin:0;font-size:clamp(1.25rem,4.5vw,1.85rem);letter-spacing:-.04em}
+  #clock{font-size:clamp(1.55rem,7vw,2.4rem);font-weight:750;line-height:1.18;color:#ffe1a6}
+  main:not(.projector) #clock:not(:empty):not(.expired)::before{content:"남은 시간 ";font-size:.8rem;font-weight:600;vertical-align:middle;color:#e0c596}
+  #phase-progress{display:block;width:100%;height:4px;margin-top:14px;accent-color:var(--gold);border:0;border-radius:12px;overflow:hidden;background:#ffffff1a}
+  #phase-progress::-webkit-progress-bar{background:#ffffff1a}#phase-progress::-webkit-progress-value{background:var(--gold)}#phase-progress::-moz-progress-bar{background:var(--gold)}
+  .projector .stage{padding:clamp(18px,3vw,36px)}.projector .stage-line{display:block}.projector h1{font-size:clamp(1.7rem,4vw,3.2rem)}
+  button,input,textarea,select{font:inherit;border-radius:10px}
+  button{min-height:44px;border:1px solid #e5c18a;background:#e5c18a;color:#2b2018;padding:.48em .9em;transition:background-color .16s,transform .16s}
+  button:not(.card-back):not(:disabled):hover{background:#f5d7a4}button:active:not(:disabled){transform:translateY(1px)}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #ffe9b7;outline-offset:3px}
+  input,textarea,select{width:100%;border:1px solid #ffffff33;background:#17161a;color:var(--ink);padding:10px 12px;margin:7px 0}
+  label{font-weight:650}summary{cursor:pointer;font-weight:750;color:#f2d4a3}
+  #next{min-width:140px}#error:empty,#card-error:empty,#share-error:empty{display:none}
+  video{display:block;margin:16px 0;border-radius:16px;background:#000}
+  [hidden]{display:none!important}
+  .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px}
+  .choices button{margin:0;background:#2e2728;border-color:#9b7955;color:#f4d5a6}
+  .choices button:not(:disabled):hover{background:#4a3831}
+  .clue-card.card-back{background:radial-gradient(ellipse at 50% 40%,#594239,#221d22 76%);border-color:#bd9863;box-shadow:0 5px 12px #0005}
+  .card-back:not(:disabled):hover{border-color:#f0d5a8;transform:translateY(-2px)}
+  .card-back .card-motif{box-shadow:0 0 24px #d0a15d22}
+  dialog{color-scheme:light;width:min(92vw,470px);max-height:86svh;background:radial-gradient(ellipse at 0 0,#fff1d2,transparent 70%),#e8d6ac;color:#332619;padding:24px;box-shadow:0 20px 55px #0008}
+  dialog::backdrop{background:#0b0912bd;backdrop-filter:blur(3px)}
+  dialog>button:first-child{display:block;margin:0 0 10px auto;min-width:44px;background:transparent;border-color:#8a6e4d}
+  dialog :is(button,select):focus-visible{outline-color:#654425}
+  @media(prefers-reduced-motion:reduce){button{transition:none}}
+  #timer-fullscreen{display:block;margin:12px 0 0 auto}
+  .stage:fullscreen{width:100%;height:100%;border:0;border-radius:0;display:grid;place-content:center}
+  .stage:fullscreen .stage-line{width:100vw}
+  .projector .stage:fullscreen #phase{font-size:clamp(1.5rem,4vw,4rem)}
+  .projector .stage:fullscreen #clock:not(:empty){font-size:min(26vw,53vh);padding:.08em 0}
+  .projector .stage:fullscreen #clock.expired{font-size:min(16vw,36vh)}
+  .stage:fullscreen #phase-progress{display:none}
+  .stage:fullscreen #timer-fullscreen{position:absolute;right:20px;bottom:20px}
+  #card-dialog{width:min(92vw,440px);padding:14px;background:#221e23;border-color:#ad8c5f;color:var(--ink)}
+  #card-dialog>button:first-child{color:var(--ink)}
+  .card-face{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:270px;aspect-ratio:4/5;padding:26px;border:5px double #8e6d43;border-radius:12px;background:radial-gradient(ellipse at 28% 0,#fff4d5,transparent 72%),#e3cea2;color:#35281b;text-align:center}
+  .card-face::before{content:"";display:block;width:38px;height:2px;margin:0 auto 20px;background:#987450}
+  .card-face h2{font-family:Georgia,"Batang",serif;font-size:1.55rem;overflow-wrap:anywhere}
+  .card-face p{overflow-wrap:anywhere}
+  #card-controls{padding:12px 2px 0}#card-controls:empty{display:none}
+  #card-error{color:#ffb9a8}
+</style>
+<main>
+  <h1>미스터리 진행실</h1>
+  <section id="timer-stage" class="stage" aria-label="게임 진행 단계">
+    <div class="stage-line"><h2 id="phase"></h2><time id="clock"></time></div>
+    <progress id="phase-progress" max="9" value="0" aria-label="게임 진행도"></progress>
+    <button id="timer-fullscreen" type="button" hidden>타이머 전체 화면</button>
+    <p id="timer-error" role="alert" hidden></p>
+  </section>
+  <p id="error" role="alert"></p>
+  <section id="setup" hidden>
+    <label for="config">직접 작성한 역할과 조사 카드</label>
+    <p>owner는 역할 순서 번호입니다. 첫 역할은 0, 공용 카드는 null입니다.</p>
+    <textarea id="config">{"roles":[{"name":"기록관","text":"도서관 방문 기록을 조사하세요."},{"name":"정원사","text":"온실에서 일어난 일을 알아보세요."}],"cards":[{"owner":0,"label":"기록관 방","text":"닫힌 서랍에 열쇠가 있습니다."},{"owner":1,"label":"정원사 방","text":"창문 아래 젖은 발자국이 있습니다."},{"owner":null,"label":"온실","text":"탁자 위 시계가 멈춰 있습니다."}]}</textarea>
+    <button id="save">설정 저장</button>
+  </section>
+  <section id="control" hidden>
+    <div id="results" hidden>
+      <label for="voteResult">확정된 투표 결과</label>
+      <select id="voteResult"><option value="">선택</option><option value="A">A · 진범 구속</option><option value="B">B · 진범 구속 실패</option></select>
+      <label for="actionResult">확정된 행동 결과</label>
+      <select id="actionResult"><option value="">선택</option><option value="X">X · 변신 억제</option><option value="Y1">Y1 · 도주</option><option value="Y1H">Y1 · 동행 도주</option><option value="Y2">Y2 · 구속</option><option value="Y3">Y3 · 마을에 남음</option></select>
+    </div>
+    <button id="next">다음 단계</button>
+  </section>
+  <video id="video" controls playsinline hidden></video>
+  <details id="character" hidden><summary id="character-title"></summary><p id="character-text"></p></details>
+  <section id="join-name" hidden><label for="member-name">멤버 이름</label><br><input id="member-name" maxlength="30" autocomplete="nickname" required></section>
+  <div id="content"></div>
+  <dialog id="card-dialog" aria-labelledby="card-title">
+    <button type="button" id="card-close" aria-label="카드 닫기">X</button>
+    <div class="card-face"><h2 id="card-title"></h2><p id="card-text"></p></div>
+    <p id="card-error" role="alert"></p>
+    <div id="card-controls"></div>
+  </dialog>
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <button type="button" id="share-close" aria-label="공유 종료">X</button>
+    <h2 id="share-title"></h2><p id="share-text"></p><p id="share-error" role="alert"></p>
+  </dialog>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const eventRoom = null; // EVENT_ROOM_CONFIG
+  let host = eventRoom ? eventRoom.host : params.has('host');
+  document.querySelector('main').classList.toggle('projector',host);
+  let state, lastView, mediaPhase, rolePhase, activeShare, busy = false;
+  const timerStage = el('timer-stage');
+  const fullscreenButton = el('timer-fullscreen');
+  fullscreenButton.onclick = async () => {
+    const error = el('timer-error');
+    error.hidden = true;
+    try {
+      if (document.fullscreenElement === timerStage) await document.exitFullscreen();
+      else await timerStage.requestFullscreen();
+    } catch {
+      error.textContent = '이 브라우저에서 타이머 전체 화면을 열 수 없습니다.';
+      error.hidden = false;
+    }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    fullscreenButton.textContent = document.fullscreenElement === timerStage ? '전체 화면 닫기' : '타이머 전체 화면';
+  });
+  function add(parent, tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  function button(parent, text, action) {
+    add(parent, 'button', text).onclick = () => sync(action);
+  }
+  function cardBack(grid, heading, footer, action) {
+    const card = add(grid,'button','');
+    card.className = 'clue-card card-back';
+    add(card,'span',heading);
+    const art = add(card,'span','');
+    art.className = 'card-motif';
+    art.setAttribute('aria-hidden','true');
+    add(card,'small',footer);
+    card.onclick = action;
+    return card;
+  }
+  function openCard(card) {
+    const dialog = el('card-dialog');
+    dialog.dataset.card = card.i;
+    el('card-title').textContent = card.label;
+    el('card-text').textContent = card.text;
+    el('card-error').textContent = '';
+    const controls = el('card-controls');
+    controls.replaceChildren();
+    if (state.recipients?.length) {
+      const label = add(controls, 'label', '받을 멤버');
+      label.htmlFor = 'card-recipient';
+      const select = add(controls, 'select', '');
+      select.id = 'card-recipient';
+      add(select, 'option', '멤버 선택').value = '';
+      state.recipients.forEach(({role,memberName}) => {
+        add(select,'option',state.roles[role] + (memberName ? ' (' + memberName + ')' : '')).value=role;
+      });
+      for (const [type,title] of [['transfer','양도'],['share','공유']]) {
+        const action = add(controls,'button',title);
+        action.onclick = async () => {
+          if (select.value === '') { el('card-error').textContent = '받을 멤버를 선택하세요.'; select.focus(); return; }
+          if (await sync({type,card:card.i,recipient:Number(select.value)})) dialog.close();
+        };
+      }
+      if (card.sharing) add(controls,'button','공유 종료 X').onclick=async () => {
+        if (await sync({type:'close_share',card:card.i,sender:state.myRole})) dialog.close();
+      };
+    }
+    dialog.showModal();
+  }
+  el('card-close').onclick = () => el('card-dialog').close();
+  const shareDialog = el('share-dialog');
+  const shareKey = card => card.sender + ':' + card.i;
+  function showIncomingShare(cards) {
+    if (activeShare && cards.some(c => shareKey(c) === shareKey(activeShare))) return;
+    activeShare = cards[0];
+    if (!activeShare) { shareDialog.close(); return; }
+    el('share-title').textContent = activeShare.label;
+    el('share-text').textContent = activeShare.text;
+    el('share-error').textContent = '';
+    if (!shareDialog.open) shareDialog.showModal();
+  }
+  function closeIncomingShare() {
+    if (activeShare) sync({type:'close_share',card:activeShare.i,sender:activeShare.sender});
+  }
+  el('share-close').onclick = closeIncomingShare;
+  shareDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeIncomingShare();
+  });
+  function media(queue) {
+    const video = el('video');
+    video.hidden = queue.length === 0;
+    if (!queue.length) { video.pause(); return; }
+    function play(index) {
+      if (!queue[index]) return;
+      video.src = eventRoom ? eventRoom.path + '/video/' + queue[index] : '/video/' + queue[index] + '?' + params;
+      video.onended = () => play(index + 1);
+      video.play().catch(() => { el('error').textContent = '영상의 재생 버튼을 눌러 시작하세요.'; });
+    }
+    play(0);
+  }
+  function view(s) {
+    if (eventRoom) host = !!s.host;
+    fullscreenButton.hidden = !host || !s.deadline;
+    if (fullscreenButton.hidden && document.fullscreenElement === timerStage) document.exitFullscreen().catch(() => {});
+    document.querySelector('main').classList.toggle('projector',host);
+    el('phase').textContent = s.label;
+    el('phase-progress').value = s.phase;
+    el('setup').hidden = !host || s.phase !== 0 || s.taken.length > 0;
+    el('control').hidden = !host || s.phase === 9;
+    el('results').hidden = s.phase !== 8;
+    el('join-name').hidden = !!eventRoom || host || !!s.role || s.phase !== 0 || !s.roles.length;
+    el('next').textContent = s.phase === 0 ? '게임 시작' : '다음 단계';
+    const canRead = !host && !!s.role && s.phase >= 2;
+    el('character').hidden = !canRead;
+    if (canRead) {
+      if (s.phase === 2 && rolePhase !== 2) el('character').open = true;
+      el('character-title').textContent = s.role.name + ' · 내 캐릭터 설정서';
+      el('character-text').textContent = s.role.text;
+    }
+    rolePhase = s.phase;
+    if (mediaPhase !== s.phase && host) {
+      mediaPhase = s.phase;
+      media(s.phase === 1 ? ['opening'] : s.ending);
+    }
+    const fingerprint = JSON.stringify(s);
+    if (lastView === fingerprint) return;
+    lastView = fingerprint;
+    showIncomingShare(s.shared ?? []);
+    const dialog = el('card-dialog');
+    if (dialog.open && !s.hand?.some(c => c.i === Number(dialog.dataset.card))) dialog.close();
+    const content = el('content');
+    content.replaceChildren();
+    if (s.opened === false) {
+      const box = add(content,'section','');
+      if (s.canOpen) button(box,'방 열기',{type:'open'});
+      else add(box,'p','관리자가 방을 열면 역할을 고를 수 있어요.');
+      return;
+    }
+    if (host) {
+      const box = add(content, 'section', '');
+      add(box, 'h2', '참가자 ' + s.audience.length + '명');
+      for (const p of s.audience) {
+        add(box, 'p', p.name + (p.vote ? ' · 투표 ' + p.vote : '') + (p.action ? ' · 행동 ' + p.action : ''));
+        if (s.phase === 0 && Number.isInteger(p.role)) {
+          const picker = add(box,'select','');
+          picker.setAttribute('aria-label',p.name + ' 역할 변경');
+          s.roles.forEach((name,role) => {
+            add(picker,'option',name + (role !== p.role && s.taken.includes(role) ? ' · 서로 교환' : '')).value = role;
+          });
+          picker.value = p.role;
+          add(box,'button','역할 변경').onclick = () => sync({type:'assign_role',from:p.role,role:Number(picker.value)});
+        }
+      }
+      return;
+    }
+    if (!s.role) {
+      if (s.phase !== 0) return add(content, 'p', '이미 시작한 방입니다.');
+      if (s.canJoin === false) return add(content,'p','일정에 참가한 멤버만 역할을 고를 수 있어요.');
+      add(content, 'h2', '자기 역할 선택');
+      const choices = add(content,'div','');
+      choices.className = 'choices';
+      s.roles.forEach((name, role) => {
+        if (s.taken.includes(role)) return;
+        add(choices, 'button', name).onclick = () => {
+          const input = el('member-name');
+          if (!eventRoom && !input.value.trim()) { input.focus(); el('error').textContent = '멤버 이름을 입력하세요.'; return; }
+          sync({ type: 'join', role, memberName: input.value });
+        };
+      });
+      if (!s.roles.length) add(content, 'p', '진행자가 역할을 설정하고 있습니다.');
+      return;
+    }
+    if (s.phase === 0) add(content,'p','선택된 역할 · ' + s.role.name);
+    if ([3, 5].includes(s.phase)) {
+      const box = add(content, 'section', '');
+      add(box, 'h2', '남은 조사 토큰 ' + s.tokens + '개');
+      const grid = add(box,'div','');
+      grid.className = 'card-grid card-deck';
+      s.cards.forEach((c,index) => {
+        const card = cardBack(grid,c.source ?? '조사 카드', (index+1) + '번 · 뽑기', () => sync({type:'draw',card:c.i}));
+        card.disabled = !s.tokens || Date.now() >= s.deadline;
+      });
+    }
+    if (s.hand?.length || s.clues.length) {
+      const box = add(content, 'section', '');
+      add(box, 'h2', '내 조사 카드');
+      const grid = add(box,'div','');
+      grid.className = 'card-grid card-deck';
+      if (s.hand) s.hand.forEach((c,index) => {
+        cardBack(grid,'조사 단서', (index+1) + '번 · ' + (c.sharing ? '공유 중' : '내용 보기'), () => openCard(c));
+      });
+      else s.clues.forEach(clue => { add(grid,'div',clue).className='clue-card'; });
+    }
+    if (s.phase === 7) {
+      const box = add(content, 'section', '');
+      add(box, 'h2', s.vote != null ? '투표 완료' : '용의자 선택');
+      if (s.vote == null) {
+        const choices = add(box,'div','');
+        choices.className = 'choices';
+        s.nominees.forEach(({role, memberName}) => {
+          button(choices, s.roles[role] + (memberName ? ' (' + memberName + ')' : ''), { type: 'vote', role });
+        });
+      }
+    }
+    if (s.phase === 8) {
+      const box = add(content, 'section', '');
+      add(box, 'h2', s.action ? '행동 제출 완료' : '내 행동 제출');
+      if (!s.action) {
+        const input = add(box, 'textarea', '');
+        input.setAttribute('aria-label', '행동 내용');
+        input.maxLength = 400;
+        add(box, 'button', '행동 제출').onclick = () => sync({ type: 'action', text: input.value });
+      }
+    }
+    if ([1,9].includes(s.phase)) add(content, 'p', '공용 화면에서 영상을 함께 시청하세요.');
+  }
+  async function sync(action) {
+    if (busy) return;
+    busy = true;
+    try {
+      const endpoint = eventRoom ? eventRoom.path + '/state' : '/state?' + params;
+      const response = await fetch(endpoint, action ? { method: 'POST', body: JSON.stringify(action) } : {});
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error);
+      if (action) el('error').textContent = '';
+      state = data;
+      view(data);
+      return true;
+    } catch (error) {
+      el('error').textContent = error.message;
+      if (el('card-dialog').open) el('card-error').textContent = error.message;
+      if (shareDialog.open) el('share-error').textContent = error.message;
+      return false;
+    } finally { busy = false; }
+  }
+  el('save').onclick = () => {
+    try { sync({ ...JSON.parse(el('config').value),type:'setup' }); }
+    catch { el('error').textContent = '설정의 JSON 형식을 확인하세요.'; }
+  };
+  el('next').onclick = () => sync({type:'advance',phase:state?.phase,voteResult:el('voteResult').value,actionResult:el('actionResult').value});
+  setInterval(() => {
+    if (!state?.deadline) { el('clock').textContent = ''; el('clock').classList.remove('expired'); return; }
+    const seconds = Math.max(0,Math.ceil((state.deadline-Date.now())/1000));
+    el('clock').classList.toggle('expired',seconds === 0);
+    el('clock').textContent = seconds ? Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0') : '시간 종료';
+  },250);
+  setInterval(() => sync(),1200);
+  sync();
+</script>
+</html>
