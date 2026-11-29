@@ -27,6 +27,23 @@ export default function MurderMysteryEventPanel({ participants, eventId, mystery
     setPeople(((p??[]) as Array<{user_id:string;activity_name:string|null;site_role:string;played_before:boolean}>).map(x=>({id:x.user_id,activity_name:x.activity_name,site_role:x.site_role,played_before:x.played_before})));
   })();},[supabase,eventId,mysteryId,canManage]);
 
+  const [controlsEventId, setControlsEventId] = useState<string | null>(null);
+  const checksControls = work?.title.trim() === "늑대인간 마을의 축제" && !isClosed;
+
+  useEffect(() => {
+    if (!checksControls) return;
+    const controller = new AbortController();
+    void fetch(`/events/${encodeURIComponent(eventId)}/mystery-play/state`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(permission => {
+        if (!controller.signal.aborted) setControlsEventId(permission?.showControls === true ? eventId : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setControlsEventId(null);
+      });
+    return () => controller.abort();
+  }, [checksControls, eventId]);
+
   async function assign(){
     if(!selected) return; setBusy(true);
     const {error}=await supabase.rpc("assign_murder_mystery_member",{p_event_id:eventId,p_user_id:selected,p_role:role,p_allow_repeat:allowRepeat});
@@ -37,7 +54,7 @@ export default function MurderMysteryEventPanel({ participants, eventId, mystery
     <p className="text-sm font-semibold text-red-300">MURDER MYSTERY EVENT</p>
     <div className="mt-3 flex gap-4">{work.cover_url&&<img src={work.cover_url} alt="" className="h-28 w-20 rounded-xl object-cover"/>}<div><h2 className="text-2xl font-bold">{work.title}</h2><p className="mt-2 text-sm text-zinc-400">{work.min_players??"?"}~{work.max_players??"?"}명 · 약 {work.play_time??"?"}분</p><p className="mt-1 text-sm text-red-200">진행자 {work.host_requirement==="REQUIRED"?"필요":work.host_requirement==="RECOMMENDED"?"권장":"불필요"}</p></div></div>
     <MurderEventWorks eventId={eventId} mysteryId={mysteryId} participants={participants} canManage={canManage} isClosed={isClosed} />
-    {work.title.trim() === "늑대인간 마을의 축제" && canManage && !isClosed && (
+    {checksControls && controlsEventId === eventId && (
       <Link href={`/events/${eventId}/mystery-play`} className="mt-4 inline-block rounded-xl bg-red-400 px-4 py-3 font-bold text-zinc-950">
         GM 진행실 · 영상과 타이머
       </Link>

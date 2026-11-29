@@ -2,6 +2,15 @@ import { createClient } from "@/lib/supabase/server";
 
 type Context = { params: Promise<{ id: string }> };
 
+export async function GET(_request: Request, { params }: Context) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("mystery_event_step", { p_event_id: id });
+  return Response.json({ showControls: !error && Boolean(data?.host || data?.canOpen) }, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
 export async function POST(request: Request, { params }: Context) {
   const origin = request.headers.get("origin");
   if (request.headers.get("sec-fetch-site") === "cross-site" ||
