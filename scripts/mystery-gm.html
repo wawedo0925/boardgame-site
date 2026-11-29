@@ -9,6 +9,7 @@ body{margin:0}main{max-width:920px;margin:auto;padding:clamp(16px,4vw,40px)}a{co
 .clock{display:block;text-align:center;font-size:clamp(72px,19vw,220px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;color:#f2cf94}.clock.expired{color:#ff9390}
 #timer:fullscreen{box-sizing:border-box;display:grid;align-content:center;padding:4vw;border:0;border-radius:0;background:#121214}#timer:fullscreen .clock{font-size:min(29vw,52vh)}
 .controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button,input{font:inherit;border:1px solid #726357;border-radius:8px;padding:9px 12px;background:#2e2929;color:inherit}button{cursor:pointer}button[aria-pressed=true]{background:#e6bd80;color:#241b14}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #f2cf94;outline-offset:3px}input{width:5ch}video{display:block;width:100%;margin-top:16px;background:#101011;border-radius:8px}video[hidden]{display:none}#status,#timer-status{color:#f7c598}
+summary{cursor:pointer;font-size:1.5rem;font-weight:700}summary:focus-visible{outline:2px solid #f2cf94;outline-offset:3px}summary span{font-size:.875rem;font-weight:400;color:#e6bd80;margin-inline-start:.5rem}details[open] #choices{margin-top:12px}details[open] .expand-label,details:not([open]) .collapse-label{display:none}
 </style>
 <main>
 <a href="../">일정으로 돌아가기</a>
@@ -25,8 +26,10 @@ body{margin:0}main{max-width:920px;margin:auto;padding:clamp(16px,4vw,40px)}a{co
 <p id="timer-status" role="status"></p>
 </section>
 <section>
-<h2>영상 선택</h2>
+<details open>
+<summary>영상 선택 <span class="collapse-label">접기</span><span class="expand-label">펼치기</span></summary>
 <div id="choices" class="controls"></div>
+</details>
 <video id="video" controls playsinline hidden></video>
 </section>
 </div>
