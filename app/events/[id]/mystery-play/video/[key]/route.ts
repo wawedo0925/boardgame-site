@@ -16,8 +16,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("mystery_event_step", { p_event_id: id });
   if (error || !data?.host) return new Response(null, { status: 404 });
-  const opening = key === "opening" && data.phase === 1;
-  const ending = data.phase === 9 && Array.isArray(data.ending) && data.ending.includes(key) && Object.hasOwn(endings, key);
+  const opening = key === "opening";
+  const ending = Object.hasOwn(endings, key);
   if (!opening && !ending) return new Response(null, { status: 404 });
   const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const storageKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>늑대인간 마을의 축제 · GM 진행실</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#121214;color:#f7f2e8}
+body{margin:0}main{max-width:920px;margin:auto;padding:clamp(16px,4vw,40px)}a{color:#e6bd80}h1{font-size:clamp(25px,5vw,42px)}section{padding:20px;margin:18px 0;background:#201e20;border:1px solid #49413a;border-radius:16px}h2{margin-top:0}
+.clock{display:block;text-align:center;font-size:clamp(72px,19vw,220px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;color:#f2cf94}.clock.expired{color:#ff9390}
+#timer:fullscreen{box-sizing:border-box;display:grid;align-content:center;padding:4vw;border:0;border-radius:0;background:#121214}#timer:fullscreen .clock{font-size:min(29vw,52vh)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button,input{font:inherit;border:1px solid #726357;border-radius:8px;padding:9px 12px;background:#2e2929;color:inherit}button{cursor:pointer}button[aria-pressed=true]{background:#e6bd80;color:#241b14}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #f2cf94;outline-offset:3px}input{width:5ch}video{display:block;width:100%;margin-top:16px;background:#101011;border-radius:8px}video[hidden]{display:none}#status,#timer-status{color:#f7c598}
+</style>
+<main>
+<a href="../">일정으로 돌아가기</a>
+<h1>늑대인간 마을의 축제</h1>
+<section id="open-panel" hidden><button id="open">GM 진행실 열기</button></section>
+<div id="dashboard" hidden>
+<section id="timer">
+<h2>타이머</h2>
+<output id="clock" class="clock" aria-label="남은 시간">30:00</output>
+<div class="controls">
+<label>시간(분) <input id="minutes" type="number" min="1" max="180" value="30"></label>
+<button id="start">시작</button><button id="reset">초기화</button><button id="full">전체 화면</button>
+</div>
+<p id="timer-status" role="status"></p>
+</section>
+<section>
+<h2>영상 선택</h2>
+<div id="choices" class="controls"></div>
+<video id="video" controls playsinline hidden></video>
+</section>
+</div>
+<p id="status" role="status"></p>
+</main>
+<script>
+const settings = null; // GM_MEDIA_CONFIG
+const el = id => document.getElementById(id);
+const timer = el('timer'), clock = el('clock'), minutes = el('minutes'), start = el('start');
+const video = el('video'), status = el('status');
+el('open-panel').hidden = settings.host;
+el('dashboard').hidden = !settings.host;
+el('open').onclick = async () => {
+  const button = el('open');
+  button.disabled = true;
+  try {
+    const response = await fetch(settings.path + '/state', {method:'POST'});
+    if (!response.ok) throw Error('진행실을 열 수 없습니다.');
+    location.reload();
+  } catch (error) {
+    status.textContent = error.message;
+    button.disabled = false;
+  }
+};
+const clips = [
+  ['opening','오프닝'], ['A','A · 진범 구속'], ['B','B · 용의자 구속'],
+  ['X','X · 마을의 평화'], ['Y1','Y1 · 의사의 도주'],
+  ['Y1H','Y1H · 약초사 동행'], ['Y2','Y2 · 의사 구속'], ['Y3','Y3 · 마을의 위기']
+];
+for (const [key,label] of clips) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.setAttribute('aria-pressed','false');
+  button.onclick = () => {
+    for (const option of el('choices').children) option.setAttribute('aria-pressed',String(option === button));
+    status.textContent = '';
+    video.hidden = false;
+    video.src = settings.path + '/video/' + key;
+    video.play().catch(error => {
+      if (error.name !== 'AbortError') status.textContent = '영상 재생 상태를 확인해 주세요.';
+    });
+  };
+  el('choices').append(button);
+}
+video.onplaying = () => { status.textContent = ''; };
+video.onerror = () => { status.textContent = '영상을 불러오지 못했습니다. 영상 버튼을 다시 눌러 주세요.'; };
+let remaining = 30 * 60 * 1000, deadline = null;
+function renderTimer() {
+  if (deadline !== null) {
+    remaining = Math.max(0,deadline-Date.now());
+    if (!remaining) {
+      deadline = null;
+      el('timer-status').textContent = '시간 종료';
+    }
+  }
+  const seconds = Math.ceil(remaining/1000);
+  clock.textContent = Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0');
+  clock.classList.toggle('expired',remaining === 0);
+  start.textContent = deadline !== null ? '일시정지' : '시작';
+  minutes.disabled = deadline !== null;
+}
+function resetTimer() {
+  if (!minutes.checkValidity() || !minutes.value) {
+    minutes.reportValidity();
+    return false;
+  }
+  remaining = Number(minutes.value) * 60000;
+  deadline = null;
+  el('timer-status').textContent = '';
+  renderTimer();
+  return true;
+}
+minutes.required = true;
+minutes.onchange = resetTimer;
+el('reset').onclick = resetTimer;
+start.onclick = () => {
+  renderTimer();
+  if (deadline !== null) deadline = null;
+  else {
+    if (!minutes.checkValidity() || (remaining === 0 && !resetTimer())) {
+      minutes.reportValidity();
+      return;
+    }
+    deadline = Date.now()+remaining;
+  }
+  renderTimer();
+};
+el('full').onclick = async () => {
+  try {
+    if (document.fullscreenElement === timer) await document.exitFullscreen();
+    else await timer.requestFullscreen();
+  } catch { el('timer-status').textContent = '이 브라우저에서 전체 화면을 열 수 없습니다.'; }
+};
+document.addEventListener('fullscreenchange',() => {
+  el('full').textContent = document.fullscreenElement === timer ? '전체 화면 닫기' : '전체 화면';
+});
+setInterval(renderTimer,200);
+</script>
+</html>

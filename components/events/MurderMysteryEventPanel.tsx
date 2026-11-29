@@ -37,9 +37,9 @@ export default function MurderMysteryEventPanel({ participants, eventId, mystery
     <p className="text-sm font-semibold text-red-300">MURDER MYSTERY EVENT</p>
     <div className="mt-3 flex gap-4">{work.cover_url&&<img src={work.cover_url} alt="" className="h-28 w-20 rounded-xl object-cover"/>}<div><h2 className="text-2xl font-bold">{work.title}</h2><p className="mt-2 text-sm text-zinc-400">{work.min_players??"?"}~{work.max_players??"?"}명 · 약 {work.play_time??"?"}분</p><p className="mt-1 text-sm text-red-200">진행자 {work.host_requirement==="REQUIRED"?"필요":work.host_requirement==="RECOMMENDED"?"권장":"불필요"}</p></div></div>
     <MurderEventWorks eventId={eventId} mysteryId={mysteryId} participants={participants} canManage={canManage} isClosed={isClosed} />
-    {work.title.trim() === "늑대인간 마을의 축제" && !isClosed && (
+    {work.title.trim() === "늑대인간 마을의 축제" && canManage && !isClosed && (
       <Link href={`/events/${eventId}/mystery-play`} className="mt-4 inline-block rounded-xl bg-red-400 px-4 py-3 font-bold text-zinc-950">
-        {canManage ? "게임 시작 · 진행실" : "플레이 입장"}
+        GM 진행실 · 영상과 타이머
       </Link>
     )}
     {canManage&&!isClosed&&<div className="mt-5 grid gap-2 border-t border-white/10 pt-5 sm:grid-cols-[1fr_130px_auto_auto]">
