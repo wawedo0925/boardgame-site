@@ -24,8 +24,21 @@ await action('flow_next');for(const id of players){await login(id);await action(
 async function packet(next){next.out??={notices:[]};const s=await snap();const qid=next.out.resolve?.id??next.review?.request??(next.out.retry?s.requests.find(q=>q.bmr_options?.engine_key===s.snv.engine.waiting?.key)?.id:undefined);const q=s.requests.find(q=>q.id===qid);return {room_id:room,revision:s.room.flow_revision,bmr_revision:s.bmr_revision,engine:next,projection:snvProjection(next),...(q?{request_id:q.id,targets:q.targets,answer:q.bmr_answer??{}}:{})};}
 async function commit(next,extra={}){const p={...await packet(next),...extra};await raw('snv_commit',p);return p;}
 let s=await snap();let e=startSnv(s.members);const initial=await commit(e);await assert.rejects(()=>raw('snv_commit',initial),/먼저 저장/);
+// Storyteller corrections and night execution use the production commit contract.
+await db.exec('begin');
+try{
+ e=(await snap()).snv.engine;e.players[0].role='변종';await commit(e);
+ e=(await snap()).snv.engine;
+ const executed=snvDayAction(e,{actor:players[0],role:'변종',targets:[],text:'밤중 집착 위반',result:'',execute:true});
+ const packetOnce=await commit(executed);await db.exec('savepoint duplicate');await assert.rejects(()=>raw('snv_commit',packetOnce),/먼저 저장/);await db.exec('rollback to duplicate');
+ s=await snap();assert.equal(s.snv.engine.players[0].alive,false);assert.deepEqual(s.snv.engine.executed,[]);
+ await login(players[0]);s=await snap();assert.equal(s.snv,undefined);assert.equal(s.members.find(m=>m.user_id===players[0]).alive,true,'night death remains hidden until dawn');await login(host);
+ e=(await snap()).snv.engine;const demon=e.players.at(-1);
+ await commit(snvCorrect(e,demon.id,{role:demon.role,faction:demon.faction,alive:false,drunk:false,poisoned:false,protected:false},'마지막 악마 수동 사망'));
+ await login(players[1]);s=await snap();assert.equal(s.room.phase,'ENDED');assert.equal(s.room.winner,'GOOD');assert.ok(s.room.result_round_id);assert.equal(s.members.find(m=>m.user_id===demon.id).alive,false);
+}finally{await db.exec('rollback');await login(host);}
 await login(players[0]);s=await snap();assert.equal(s.snv,undefined);assert.equal(s.bmr,undefined);assert.ok(s.members.every(m=>!m.bmr&&!m.actual_role));await assert.rejects(()=>raw('snv_commit',initial),/이야기꾼/);await login(host);
-await commit({...e,running:true});
+e=(await snap()).snv.engine;await commit({...e,running:true});
 for(let i=0;i<80;i++){
  s=await snap();e=s.snv.engine;if(e.finished)break;
  if(e.review){await commit(approveSnv(e,{result:e.review.result||'0',choices:e.review.allowed.slice(0,e.review.choices)}));continue;}

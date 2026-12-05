@@ -21,5 +21,16 @@ function render(state=base){cursor=0;return mod.exports.default({state,run,busy:
  const engine=require('../lib/clocktower/snv-engine.ts').startSnv(members);engine.phase='DAY';
  const day={...base,room:{...base.room,phase:'DAY',day_stage:'PRIVATE'},snv:{engine},snv_claims:[{id:'claim',actor:'0',role:'화가',text:'질문',targets:[],guesses:[],status:'OPEN'}]};
  values=[];tree=render(day);await button(tree,'선언 확인 · 효과 없음').props.onClick();assert.equal(calls.at(-1).data.claim_id,'claim');assert.deepEqual(calls.at(-1).data.engine.players,engine.players,'bluff acknowledgment leaves roles and lives unchanged');
- console.log('PASS: SNV host stale setup protection, explicit night start, bluff acknowledgment');
+ const nightEngine=structuredClone(engine);nightEngine.phase='NIGHT';nightEngine.players[0].role='변종';
+ values=[];const nightState={...night,snv:{engine:nightEngine}};tree=render(nightState);
+ assert.equal(button(tree,'밤중 집착 위반 판정').props.disabled,false);
+ button(tree,'밤중 집착 위반 판정').props.onClick();tree=render(nightState);
+ const popup=nodes(tree).find(n=>typeof n.type==='function'&&n.type.name==='DayActions');assert.ok(popup);
+ await popup.props.save({actor:'0',role:'변종',targets:[],text:'밤 집착 위반',result:'',execute:true});
+ assert.equal(calls.at(-1).data.engine.players[0].alive,false);assert.deepEqual(calls.at(-1).data.engine.executed,[]);
+ values=[];tree=render({...nightState,snv:{engine:{...nightEngine,running:true}}});assert.equal(button(tree,'밤중 집착 위반 판정').props.disabled,true);
+ const vote={id:'v',day:1,status:'DONE',nominator:'3',ballots:{'4':true}};
+ values=[];tree=render({...day,votes:[vote]});await button(tree,'선언 확인 · 효과 없음').props.onClick();
+ assert.deepEqual(calls.at(-1).data.engine.votes,[vote]);assert.equal(calls.at(-1).data.engine.voteRoles.v['4'],'노다시');
+ console.log('PASS: SNV host stale setup protection, explicit night start, bluff acknowledgment, night madness popup, vote capture');
 })().catch(e=>{console.error(e);process.exit(1);});

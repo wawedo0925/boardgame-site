@@ -7,6 +7,18 @@ export type SvTask={actor:string;role:string;key:string};
 export type SvReview={task:SvTask;request?:string;targets:string[];answer:{character?:string;pass?:boolean};result:string;choices:number;allowed:string[];hint:string;arbitrary?:boolean};
 export type SvEngine={falseAnswers?:Record<string,string>;version:1;night:number;phase:'NIGHT'|'DAY'|'ENDED';running:boolean;finished:boolean;players:SvPlayer[];effects:Effect[];done:string[];review?:SvReview;waiting?:SvTask;serial:number;fangUsed:boolean;twins:Record<string,string>;retained:Record<string,{source:string;neighbor:string}>;deaths:{id:string;night:number;phase:string;role:string;demon:boolean;healthy:boolean}[];manual:Record<string,{drunk:boolean;poisoned:boolean;protected:boolean}>;guesses:Record<string,{day:number;items:{id:string;role:string}[];correct?:number}>;executed:number[];votes:LiveVote[];log:string[];winner?:'GOOD'|'EVIL';reason?:string;arbitraryNight?:number;out:{request?:{user_id:string;target_count:number;allow_self:boolean;prompt:string;options:ReturnType<typeof snvPreset>['options']};resolve?:{id:string;result:string};retry?:string;notices:{user_id:string;result:string}[]}};
 export type SvApproval={result:string;choices:string[];deaths?:string[]};
+type VoteHistory = {voteRoles?:Record<string,Record<string,string>>;nightExecutions?:string[]};
+// Snapshots expose only today's votes. Keep the previous day, including roles at
+// nomination/voting time, before a night role change can rewrite their meaning.
+export function snvRecordVotes(old:SvEngine,votes:LiveVote[],players=old.players):SvEngine{
+ const e=structuredClone(old) as SvEngine & VoteHistory;
+ const merged=new Map(e.votes.map(v=>[v.id,v]));
+ e.voteRoles??={};
+ for(const v of votes){merged.set(v.id,v);e.voteRoles[v.id]??=Object.fromEntries(players.map(p=>[p.id,p.role]));}
+ e.votes=[...merged.values()].filter(v=>v.day>=e.night-1);
+ e.voteRoles=Object.fromEntries(Object.entries(e.voteRoles).filter(([id])=>e.votes.some(v=>v.id===id)));
+ return e;
+}
 const get=(e:SvEngine,id:string)=>{const p=e.players.find(p=>p.id===id);if(!p)throw Error('참가자가 변경되었습니다.');return p;};
 const has=(p:SvPlayer,role:string)=>p.role===role||p.acquired===role;
 const emptyOut=()=>({notices:[] as {user_id:string;result:string}[]});
@@ -40,9 +52,12 @@ function pendingSweetheart(e:SvEngine){
 }
 export const snvVortox=(e:SvEngine)=>e.players.some(p=>has(p,'보르톡스')&&works(e,p));
 function effect(e:SvEngine,p:SvPlayer,role:string,target:string,kind:Effect['kind'],extra:Partial<Effect>={}){e.effects.push({source:p.id,role,target,kind,until:9999,...extra});}
-function win(e:SvEngine,winner:'GOOD'|'EVIL',reason:string){e.winner=winner;e.reason=reason;e.phase='ENDED';e.running=false;log(e,reason);}
+function win(e:SvEngine,winner:'GOOD'|'EVIL',reason:string){log(e,reason);e.winner=winner;e.reason=reason;e.phase='ENDED';e.running=false;}
 export function snvCheckWin(e:SvEngine){
  if(e.winner)return;
+ // A newly created/repaired twin pair must be chosen before deciding whether
+ // the absence of a living Demon ends the game.
+ if(e.players.some(p=>works(e,p)&&activeTwinTask(e,p)))return;
  const blocked=Object.entries(e.twins).some(([id,other])=>{const p=get(e,id);return has(p,'사악한 쌍둥이')&&works(e,p)&&p.alive&&get(e,other).alive;});
  if(!e.players.some(p=>snvKind(p.role)==='악마'&&p.alive)&&!blocked)win(e,'GOOD','생존한 악마가 없으며 쌍둥이의 승리 제한도 없습니다.');
  else if(e.players.filter(p=>p.alive).length<=2)win(e,'EVIL','생존자가 두 명 이하입니다.');
@@ -55,15 +70,23 @@ function changeRole(e:SvEngine,p:SvPlayer,role:string){
 }
 function kill(e:SvEngine,id:string,demon=false,execution=false){
  const p=get(e,id);const healthy=!snvImpaired(e,id);
+ let twinDefeat=false;
  if(execution){
-  e.executed.push(e.night);
+  if(e.phase==='DAY')e.executed.push(e.night);
   const twin=Object.entries(e.twins).find(([source,target])=>{const s=get(e,source);return (target===id||source===id)&&works(e,s)&&p.faction==='GOOD';});
-  if(twin){win(e,'EVIL','선한 쌍둥이가 처형되었습니다.');}
+  twinDefeat=!!twin;
  }
- if(!p.alive||e.manual[id]?.protected)return;
- for(const role of [p.role,p.acquired].filter((r):r is string=>!!r))e.deaths.push({id,role,night:e.night,phase:e.phase,demon,healthy});p.alive=false;log(e,`${p.name} 사망${execution?' · 처형':demon?' · 악마':' · 능력'}`);
+ if(p.alive&&!e.manual[id]?.protected){
+  for(const role of [p.role,p.acquired].filter((r):r is string=>!!r))e.deaths.push({id,role,night:e.night,phase:e.phase,demon,healthy});p.alive=false;log(e,`${p.name} 사망${execution?' · 처형':demon?' · 악마':' · 능력'}`);
+ }
+ if(twinDefeat)win(e,'EVIL','선한 쌍둥이가 처형되었습니다.');
 }
 function activeTwinTask(e:SvEngine,p:SvPlayer){const target=e.twins[p.id];return has(p,'사악한 쌍둥이')&&aliveAbility(e,p)&&e.players.some(x=>x.faction!==p.faction)&&(!target||get(e,target).faction===p.faction);}
+function pendingTwin(e:SvEngine){
+ if(e.winner||e.review||e.waiting)return;
+ const p=e.players.find(p=>activeTwinTask(e,p));
+ if(p)review(e,{actor:p.id,role:'사악한 쌍둥이',key:`${e.night}:twins:${p.id}:${e.serial}`});
+}
 export function snvNextTask(e:SvEngine):SvTask|undefined{
  // Resolve new twins immediately after role/alignment changes, even past their slot.
  const fresh=e.night>1?e.players.find(p=>activeTwinTask(e,p)):undefined;
@@ -98,11 +121,12 @@ function suggestion(e:SvEngine,t:SvTask,targets:string[],falseOverride?:boolean)
  }
  if(t.role==='꿈꾸는자'){const target=get(e,targets[0]);const evil=['악마','하수인'].includes(snvKind(target.role)??'');const good=SNV_ROLES.find(r=>['주민','외지인'].includes(r.type)&&r.name!==target.role)!.name;const bad=SNV_ROLES.find(r=>['악마','하수인'].includes(r.type)&&r.name!==target.role)!.name;return `${name(target.id)}: ${falseInfo?good:evil?good:target.role} / ${falseInfo?bad:evil?target.role:bad}`;}
  if(t.role==='꽃팔이소녀'||t.role==='포고꾼'){
-  const votes=e.votes.filter(v=>v.day===e.night-1&&v.status==='DONE');
-  const yes=t.role==='꽃팔이소녀'?votes.some(v=>e.players.some(p=>snvKind(p.role)==='악마'&&v.ballots[p.id])):votes.some(v=>snvKind(get(e,v.nominator).role)==='하수인');
+  const votes=e.votes.filter(v=>v.day===e.night-1&&v.status!=='CANCELLED');
+  const roleAtVote=(v:LiveVote,id:string)=>(e as SvEngine & VoteHistory).voteRoles?.[v.id]?.[id]??get(e,id).role;
+  const yes=t.role==='꽃팔이소녀'?votes.some(v=>v.status==='DONE'&&e.players.some(p=>snvKind(roleAtVote(v,p.id))==='악마'&&v.ballots[p.id])):votes.some(v=>snvKind(roleAtVote(v,v.nominator))==='하수인');
   return yes!==falseInfo?'네.':'아니요.';
  }
- if(t.role==='현자'){const demon=e.players.find(p=>snvKind(p.role)==='악마');const others=e.players.filter(p=>p.id!==demon?.id);return (falseInfo?others.slice(0,2):[demon,others[0]]).filter(Boolean).map(p=>p!.name).join(' / ');}
+ if(t.role==='현자'){const demon=e.players.find(p=>p.alive&&snvKind(p.role)==='악마')??e.players.find(p=>snvKind(p.role)==='악마');const others=e.players.filter(p=>snvKind(p.role)!=='악마'&&p.id!==t.actor);return (falseInfo?others.slice(0,2):[demon,others[0]]).filter(Boolean).map(p=>p!.name).join(' / ');}
  if(t.role==='곡예사'){const n=e.guesses[p.id]?.correct??(e.guesses[p.id]?.items??[]).filter(g=>get(e,g.id).role===g.role).length;return String(falseInfo?(n+1)%6:n);}
  if(t.role==='수학자')return '';
  return '선택을 확인했습니다.';
@@ -149,7 +173,7 @@ export function approveSnv(old:SvEngine,input:SvApproval):SvEngine{
  if(input.choices.length!==r.choices||new Set(input.choices).size!==r.choices||input.choices.some(id=>!r.allowed.includes(id)))throw Error('판정 대상을 선택해 주세요.');
  if(!input.result.trim())throw Error('전달 내용을 확인해 주세요.');
  const preview=snvInformationPreview(e,r);
- if((preview.impaired||preview.vortox)&&preview.memoryKey&&preview.falseResult!==undefined)e.falseAnswers={...e.falseAnswers,[preview.memoryKey]:preview.falseResult};
+ if((preview.impaired||preview.vortox)&&preview.memoryKey&&preview.falseResult!==undefined)e.falseAnswers={...e.falseAnswers,[preview.memoryKey]:input.result.trim()};
  const healthy=works(e,p),target=r.targets[0]?get(e,r.targets[0]):undefined;
  if(role==='이발사'&&!r.request){
   e.done.push(r.task.key);const actor=input.choices[0];if(actor){const task={...r.task,actor,key:`${r.task.key}:swap`};const pre=snvPreset('이발사');e.waiting=task;e.out.request={user_id:actor,target_count:2,allow_self:true,prompt:pre.prompt,options:{...pre.options,engine_key:task.key}};}delete e.review;return e;
@@ -188,6 +212,7 @@ export function approveSnv(old:SvEngine,input:SvApproval):SvEngine{
 export function snvDawn(old:SvEngine):SvEngine{const e=copy(old);if(!e.finished||e.review||e.waiting)throw Error('밤 판정을 완료해 주세요.');e.phase='DAY';e.running=false;return e;}
 export function snvExecution(old:SvEngine,target:string|null):SvEngine{
  const e=copy(old);if(e.phase!=='DAY'||e.review||e.waiting)throw Error('낮 판정을 먼저 마쳐 주세요.');
+ if(target&&e.executed.includes(e.night))throw Error('오늘 이미 처형했습니다.');
  if(target)kill(e,target,false,true);
  if(pendingSweetheart(e))return e;
  if(!e.executed.includes(e.night)&&snvVortox(e))win(e,'EVIL','보르톡스가 있는 낮에 처형하지 않았습니다.');
@@ -204,13 +229,18 @@ export function snvCorrect(old:SvEngine,id:string,values:{role:string;faction:'G
  const roleChanged=p.role!==values.role,factionChanged=p.faction!==values.faction;p.faction=values.faction;
  if(roleChanged)changeRole(e,p,values.role);
  else if(factionChanged)notice(e,p.id,`현재 당신의 소속은 ${p.faction==='GOOD'?'선한':'악한'} 팀입니다.`);
+ if(!values.alive&&values.protected&&p.alive)throw Error('보호를 해제한 뒤 사망 처리해 주세요.');
+ e.manual[id]={drunk:values.drunk,poisoned:values.poisoned,protected:values.protected};
  if(p.alive&&!values.alive)kill(e,id);else p.alive=values.alive;
- e.manual[id]={drunk:values.drunk,poisoned:values.poisoned,protected:values.protected};log(e,`${p.name} · ${reason}`);pendingSweetheart(e);return e;
+ log(e,`${p.name} · ${reason}`);snvCheckWin(e);if(!e.winner&&!pendingSweetheart(e))pendingTwin(e);
+ if(e.phase==='NIGHT'&&e.finished&&snvNextTask(e)){e.finished=false;e.running=false;}
+ return e;
 }
 export type SvDayAction={actor:string;role:string;targets:string[];text:string;result:string;guesses?:{id:string;role:string}[];execute?:boolean};
 export function snvProjection(e:SvEngine){return e.players.map(p=>({user_id:p.id,bmr:{life:p.alive?'ALIVE':'DEAD',faction:p.faction,drunk:!!e.manual[p.id]?.drunk,poisoned:snvImpaired(e,p.id),protected:!!e.manual[p.id]?.protected,spent:p.spent.length>0}}));}
 export function snvDayAction(old:SvEngine,a:SvDayAction):SvEngine{
- const e=copy(old);if(e.phase!=='DAY'||e.review||e.waiting)throw Error('낮의 진행 중인 판정을 먼저 완료해 주세요.');const p=get(e,a.actor);const real=has(p,a.role),healthy=works(e,p);
+ const e=copy(old);const nightMadness=e.phase==='NIGHT'&&a.execute&&['변종','세레노버스'].includes(a.role);
+ if(e.phase!=='DAY'&&!nightMadness||e.review||e.waiting)throw Error('진행 중인 차례를 먼저 완료해 주세요.');const p=get(e,a.actor);const real=has(p,a.role),healthy=works(e,p);
  if(!a.text.trim())throw Error('공개 선언 또는 질문을 기록해 주세요.');
  if(a.role==='곡예사'&&real&&p.alive){if(e.night!==p.born)throw Error('처음 낮에만 추측할 수 있습니다.');const items=[...(e.guesses[p.id]?.day===e.night?e.guesses[p.id].items:[]),...a.guesses??[]];if(items.length>5||items.some(g=>!snvKind(g.role)||!e.players.some(p=>p.id===g.id)))throw Error('최대 다섯 가지 참가자·캐릭터 추측을 기록하세요.');e.guesses[p.id]={day:e.night,items,correct:(e.guesses[p.id]?.day===e.night?e.guesses[p.id].correct??0:0)+(a.guesses??[]).filter(g=>get(e,g.id).role===g.role).length};}
  if(a.role==='화가'&&real){if(!p.alive||p.spent.includes('화가'))throw Error('사용할 수 없는 화가 능력입니다.');p.spent.push('화가');}
@@ -219,7 +249,11 @@ export function snvDayAction(old:SvEngine,a:SvDayAction):SvEngine{
  if(a.execute){
   const mad=e.effects.some(f=>f.kind==='mad'&&f.target===p.id&&f.until>e.night&&works(e,get(e,f.source)));
   if(!(a.role==='변종'&&real&&healthy||a.role==='세레노버스'&&mad))throw Error('유효한 집착 처형 능력이 없습니다.');
-  if(e.executed.includes(e.night))throw Error('오늘 이미 처형했습니다.');kill(e,p.id,false,true);
+  if(e.phase==='DAY'&&e.executed.includes(e.night))throw Error('오늘 이미 처형했습니다.');
+  const history=e as SvEngine & VoteHistory,key=`${e.night}:${p.id}`;
+  if(nightMadness&&history.nightExecutions?.includes(key))throw Error('오늘 밤 이미 처형한 참가자입니다.');
+  if(nightMadness)history.nightExecutions=[...history.nightExecutions??[],key];
+  kill(e,p.id,false,true);
  }
  log(e,`${p.name} · ${a.role} 선언: ${a.text}`);if(!pendingSweetheart(e))snvCheckWin(e);return e;
 }

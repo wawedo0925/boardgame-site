@@ -17,8 +17,8 @@ for(const condition of ['drunk','poisoned']){
   let e=S.startSnv(make([role,'예언자','현자','마녀','팡구']));e.night=2;e.manual['0']={[condition]:true};e.guesses['0']={day:1,items:[],correct:2};
   const r={task:{actor:'0',role,key:'test'},request:'req',targets:role==='꿈꾸는자'?['1']:role==='재봉사'?['1','2']:[],answer:{},result:'draft',choices:0,allowed:[],hint:''};e.review=r;
   const before=JSON.stringify(e),p=S.snvInformationPreview(e,r);assert.equal(JSON.stringify(e),before);assert.ok(p.impaired);assert.ok(p.truth);assert.ok(p.falseResult);assert.notEqual(p.truth,p.falseResult,role);
-  e=S.approveSnv(e,{result:'확정 답만',choices:[]});assert.deepEqual(e.out.resolve,{id:'req',result:'확정 답만'});assert.equal(e.falseAnswers[p.memoryKey],p.falseResult);assert.throws(()=>S.approveSnv(e,{result:'중복',choices:[]}));
-  e=JSON.parse(JSON.stringify(e));e.night++;assert.equal(S.snvInformationPreview(e,r).falseResult,p.falseResult);e.manual['0']={};assert.equal(S.snvInformationPreview(e,r).impaired,false);count++;
+  e=S.approveSnv(e,{result:'확정 답만',choices:[]});assert.deepEqual(e.out.resolve,{id:'req',result:'확정 답만'});assert.equal(e.falseAnswers[p.memoryKey],'확정 답만');assert.throws(()=>S.approveSnv(e,{result:'중복',choices:[]}));
+  e=JSON.parse(JSON.stringify(e));e.night++;assert.equal(S.snvInformationPreview(e,r).falseResult,'확정 답만');e.manual['0']={};assert.equal(S.snvInformationPreview(e,r).impaired,false);count++;
  }
  for(const role of ['할머니','대부','객실 청소부']){
   let e=B.startBmr(make([role,'선원','집사','암살자','샤발로스']));e.manual={'0':{[condition]:true}};e.reviewEnabled=true;e.awake=['1'];e.night=role==='객실 청소부'?2:1;
