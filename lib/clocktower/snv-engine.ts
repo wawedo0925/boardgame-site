@@ -85,11 +85,11 @@ export function snvNextTask(e:SvEngine):SvTask|undefined{
  for(const p of e.players)if(aliveAbility(e,p)&&has(p,'시계공')&&!p.spent.includes('시계공'))return {actor:p.id,role:'시계공',key:`${e.night}:initial:${p.id}:${e.serial}`};
  return undefined;
 }
-function suggestion(e:SvEngine,t:SvTask,targets:string[]):string{
+function suggestion(e:SvEngine,t:SvTask,targets:string[],falseOverride?:boolean):string{
  const p=get(e,t.actor),name=(id:string)=>get(e,id).name;
  if(t.role==='하수인 정보')return `악마: ${e.players.filter(p=>snvKind(p.role)==='악마').map(p=>p.name).join(', ')}\n하수인: ${e.players.filter(p=>snvKind(p.role)==='하수인').map(p=>p.name).join(', ')}`;
  if(t.role==='악마 정보')return `하수인: ${e.players.filter(p=>snvKind(p.role)==='하수인').map(p=>p.name).join(', ')}\n게임에 없는 선한 캐릭터: ${SNV_ROLES.filter(r=>['주민','외지인'].includes(r.type)&&!e.players.some(p=>p.role===r.name)).slice(0,3).map(r=>r.name).join(', ')}`;
- const falseInfo=snvVortox(e)&&snvKind(t.role)==='주민';
+ const falseInfo=falseOverride??(snvVortox(e)&&snvKind(t.role)==='주민');
  if(t.role==='예언자'){const n=e.players.filter(p=>!p.alive&&p.faction==='EVIL').length;return String(falseInfo?(n+1)%(e.players.length+1):n);}
  if(t.role==='재봉사')return (get(e,targets[0]).faction===get(e,targets[1]).faction)!==falseInfo?'같은 소속입니다.':'다른 소속입니다.';
  if(t.role==='시계공'){
@@ -106,6 +106,14 @@ function suggestion(e:SvEngine,t:SvTask,targets:string[]):string{
  if(t.role==='곡예사'){const n=e.guesses[p.id]?.correct??(e.guesses[p.id]?.items??[]).filter(g=>get(e,g.id).role===g.role).length;return String(falseInfo?(n+1)%6:n);}
  if(t.role==='수학자')return '';
  return '선택을 확인했습니다.';
+}
+export function snvInformationPreview(e:SvEngine,r:SvReview){
+ const impaired=snvImpaired(e,r.task.actor);
+ const vortox=snvVortox(e)&&snvKind(r.task.role)==='주민';
+ const informational=['예언자','재봉사','시계공','꿈꾸는자','꽃팔이소녀','포고꾼','현자','곡예사'].includes(r.task.role)&&!r.answer.pass;
+ const truth=informational?suggestion(e,r.task,r.targets,false):undefined;
+ const falseResult=informational?suggestion(e,r.task,r.targets,true):undefined;
+ return {status:impaired?'취함·중독 상태':'정상 상태',impaired,vortox,truth,falseResult};
 }
 function review(e:SvEngine,t:SvTask,targets:string[]=[],answer:SvReview['answer']={},request?:string){
  let choices=0,allowed:string[]=[],hint='능력의 효과와 전달할 정보를 확인해 주세요.';

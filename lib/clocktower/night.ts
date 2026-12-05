@@ -151,22 +151,22 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
     else if(!actual)p.result='외지인은 0명입니다.';
     else {const decoy=members.find(x=>x.user_id!==actual.user_id&&x.user_id!==m.user_id)??members.find(x=>x.user_id!==actual.user_id)!;const pair=[actual,decoy].sort((a,b)=>a.seat-b.seat);p.result=`${pair.map(x=>name(x.user_id)).join(' 또는 ')} 중 한 명은 ${actual.actual_role}입니다.`;}
     reason.push('제시할 두 사람과 역할의 기본 제안입니다. 원하는 조합이나 위장 감지를 반영해 수정할 수 있습니다.');
-    if(m.actual_role==='주정뱅이'){
+    if(disabled){
       if(clue?.storytellerEdited){
         reason.push('이야기꾼이 시작 전에 직접 수정하여 저장한 정보입니다. 자동 거짓 정보 대신 이 조합을 사용합니다.');
-        return p;
       }
       const format=(pair:LiveMember[],role:string)=>`${[...pair].sort((a,b)=>a.seat-b.seat).map(x=>name(x.user_id)).join(' 또는 ')} 중 한 명은 ${role}입니다.`;
       // A saved Drunk clue may itself be false: recompute a valid reference clue.
       const valid=members.find(x=>x.user_id!==m.user_id&&roleType(perceived(x))===type);
       const other=members.find(x=>x.user_id!==m.user_id&&x.user_id!==valid?.user_id);
       p.truthResult=valid&&other?format([valid,other],perceived(valid)!):type==='외지인'&&!members.some(x=>roleType(perceived(x))==='외지인')?'외지인은 0명입니다.':undefined;
+      if(clue?.storytellerEdited)return p;
       const candidates=setupRoles.filter(x=>x.type===type).sort((a,b)=>Number(b.name===clue?.role)-Number(a.name===clue?.role));
       for(const candidate of candidates){
         const pair=members.filter(x=>x.user_id!==m.user_id&&x.actual_role!==candidate.name&&perceived(x)!==candidate.name).slice(0,2);
         if(pair.length===2){p.falseResult=format(pair,candidate.name);break;}
       }
-      p.result=p.falseResult??'';
+      p.result=clue?.storytellerEdited?p.result:p.falseResult??'';
       if(!p.falseResult)p.requiresChoice=true;
       reason.push('주정뱅이 기본 거짓 정보: 제시한 두 사람 모두 해당 역할이 아닌 조합입니다. 직접 수정하거나 정상 기준 정보를 선택할 수 있습니다.');
     }
@@ -182,8 +182,8 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
   }
   if(e.information&&members.some(x=>perceived(x)!==x.actual_role))reason.push('은둔자·첩자의 저장된 위장 기본값을 적용한 제안입니다. 이번 감지 결과는 수정할 수 있습니다.');
   if(disabled && !['독살범','수도사','집사','임프'].includes(task.role)){
-    if(m.actual_role==='주정뱅이'&&['세탁부','사서','수사관'].includes(task.role))return p;
-    if(m.actual_role==='주정뱅이'&&['초공감자','요리사','점쟁이','까마귀지기','장의사'].includes(task.role))p.truthResult=p.result;
+    if(['세탁부','사서','수사관'].includes(task.role))return p;
+    p.truthResult=p.result;
     reason.push(`정상 상태일 때의 참고 답: ${p.result}`);
     if(task.role==='초공감자'){
       p.result=Number(p.result)>0?'0':'1';

@@ -6,6 +6,7 @@ import type { LiveMember, LiveRequest, LiveState } from '@/lib/clocktower/live';
 import { canAdvanceNight } from '@/lib/clocktower/request-progress';
 import ClocktowerPhaseBar from './ClocktowerPhaseBar';
 import ClocktowerNightTimeline from './ClocktowerNightTimeline';
+import ClocktowerInformationCompare from './ClocktowerInformationCompare';
 import ClocktowerPopup from './ClocktowerPopup';
 import ClocktowerMemberChoices from './ClocktowerMemberChoices';
 import { ClocktowerReviewActions, nightHelp } from './ClocktowerHostControls';
@@ -86,6 +87,9 @@ function ProposalReview({task,request,engine,members,busy,allowPopup,error,appro
   const [victim,setVictim]=useState<string|undefined>();const [successor,setSuccessor]=useState<string|undefined>();
   const [choosingReplacement,setChoosingReplacement]=useState(false);
   const proposal=propose(task,request.targets,engine,members,{victim,successor});
+  const actor=members.find(m=>m.user_id===task.user_id)!;
+  const disabled=impaired(actor,engine,members);
+  const status=actor.actual_role==='주정뱅이'?'취함 (주정뱅이)':disabled?'취함·중독 상태':'정상 상태';
   const result=text??proposal.result;
   const choiceMissing=task.role==='임프'?proposal.requiresChoice:task.role==='점쟁이'&&!engine.red_herring?true:proposal.requiresChoice&&text===null;
   return <><button className={button} onClick={()=>setClosed(false)}>능력 결과 검토 열기</button>{allowPopup&&!closed&&<ClocktowerPopup title={`${task.role} (${members.find(m=>m.user_id===task.user_id)?.name??'참가자'}) · 결과 검토`} subtitle="이야기꾼 전용" busy={busy} onClose={()=>setClosed(true)}><div className="space-y-4">{error&&<p role="alert" className="text-red-300">{error}</p>}
@@ -108,8 +112,9 @@ function ProposalReview({task,request,engine,members,busy,allowPopup,error,appro
       <p className="text-xs text-zinc-400">대상 선택만으로 적용되지 않습니다. 판정을 확인한 뒤 아래 ‘확인하고 전달’을 누르세요.</p>
     </div>}
     {proposal.choices&&proposal.choices.length>1&&<div className="space-y-2"><p>승계할 하수인</p><ClocktowerMemberChoices members={memberChoices(members,engine)} allowed={proposal.choices.map(m=>m.user_id)} busy={busy} selected={successor} onChoose={setSuccessor}/></div>}
-    <h4 className="text-sm font-bold">멤버에게 전달될 내용</h4>
-    {proposal.falseResult!==undefined&&<div className="space-y-3 rounded-xl border border-amber-300/30 p-4">
+    <ClocktowerInformationCompare status={status} impaired={disabled} truth={proposal.truthResult??(['세탁부','사서','수사관','요리사','초공감자','점쟁이','까마귀지기','장의사','첩자'].includes(task.role)&&!disabled?proposal.result:undefined)} falseResult={proposal.falseResult} busy={busy} onChoose={setText}/>
+    <h4 className="text-sm font-bold">멤버에게 전달될 내용 · 수정 가능</h4>
+    {actor.actual_role==='주정뱅이'&&proposal.falseResult!==undefined&&<div className="space-y-3 rounded-xl border border-amber-300/30 p-4">
       <p className="text-sm text-amber-200">주정뱅이 · 같은 조건에서는 저장된 기본 거짓 답을 유지합니다. 직접 수정·진실 정보 선택은 이번 차례에만 적용되고, 다음 밤에는 기본 거짓 답으로 돌아갑니다. 선택만으로 전달되지는 않습니다.</p>
       <div className="flex flex-wrap gap-2"><button className={button} disabled={busy} aria-pressed={result===proposal.falseResult} onClick={()=>{setText(proposal.falseResult!);setEditing(false);}}>거짓 정보로 되돌리기</button><button className={button} disabled={busy||proposal.truthResult===undefined} aria-pressed={proposal.truthResult!==undefined&&result===proposal.truthResult} onClick={()=>{setText(proposal.truthResult!);setEditing(false);}}>진실된 정보 주기</button></div>
       <p className="text-xs text-zinc-400">{proposal.truthResult===undefined?'정상 기준의 정보 조합을 만들 수 없습니다. 위장 설정 등을 확인하고 직접 수정해 주세요.':'진실된 정보는 현재 허상·위장 설정을 반영한 정상 능력 기준입니다. 실제 취함 상태나 역할은 바뀌지 않습니다.'}</p>

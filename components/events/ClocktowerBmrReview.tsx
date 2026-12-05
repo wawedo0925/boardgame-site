@@ -1,11 +1,13 @@
 'use client';
 import { useState } from 'react';
-import type { BmrAuto } from '@/lib/clocktower/bmr-engine';
+import { bmrInformationPreview, type BmrAuto } from '@/lib/clocktower/bmr-engine';
+import ClocktowerInformationCompare from './ClocktowerInformationCompare';
 import ClocktowerPopup from './ClocktowerPopup';
 import { ClocktowerReviewActions } from './ClocktowerHostControls';
 
 export default function ClocktowerBmrReview({engine,busy,error,allowPopup,approve,revise}:{engine:BmrAuto;busy:boolean;error:string;allowPopup:boolean;approve:(result:string|undefined,notices:string[])=>Promise<void>;revise:()=>Promise<void>}) {
  const review=engine.review!;
+ const information=review.information??bmrInformationPreview(engine,review.op);
  const [closed,setClosed]=useState(false),[editing,setEditing]=useState(false);
  const [result,setResult]=useState(review.result),[notices,setNotices]=useState(review.notices.map(n=>n.result));
  const task=review.op.kind==='task'?review.op:undefined;
@@ -18,6 +20,7 @@ export default function ClocktowerBmrReview({engine,busy,error,allowPopup,approv
  {task?.answer.character&&<p>선택 캐릭터: {task.answer.character}</p>}{task?.answer.pass&&<p>이번 능력 쉬기</p>}
  <h3 className="font-bold text-violet-200">시스템 제안 · 이야기꾼만 볼 수 있습니다</h3><div className="space-y-2 rounded-xl bg-white/5 p-4 text-sm text-amber-200">{review.changes.length?review.changes.map((s,i)=><p key={i}>{s}</p>):<p>추가 사망·상태 변경 없음</p>}</div>
  <p className="text-sm text-zinc-400">아직 적용되지 않았습니다. 아래 ‘확인하고 전달’을 누르면 효과를 반영하고 다음 차례로 넘어갑니다.</p>
+ <ClocktowerInformationCompare {...information} busy={busy} onChoose={value=>{if(task?.requestId)setResult(value);else setNotices(notices.map((text,i)=>review.notices[i].user_id===actor?.id?value:text));}}/>
  {!!Object.keys(review.answers).length&&<button disabled={busy} className={button} onClick={()=>void revise()}>이야기꾼 선택 다시 하기</button>}
  {task?.requestId&&<div className="space-y-2"><h4 className="font-bold">멤버에게 전달될 내용</h4>{editing?<textarea className={field} rows={3} maxLength={2000} value={result} onChange={e=>setResult(e.target.value)}/>:<p className="whitespace-pre-wrap rounded-xl bg-violet-400/10 p-4">{result}</p>}</div>}
  {review.notices.map((n,i)=><div key={i} className="space-y-2"><h4 className="font-bold">{engine.players.find(p=>p.id===n.user_id)?.name}에게 비공개 전달</h4>{editing?<textarea className={field} rows={4} maxLength={2000} value={notices[i]} onChange={e=>setNotices(notices.map((t,j)=>j===i?e.target.value:t))}/>:<p className="whitespace-pre-wrap rounded-xl bg-violet-400/10 p-4">{notices[i]}</p>}</div>)}
