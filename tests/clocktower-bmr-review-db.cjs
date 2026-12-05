@@ -5,7 +5,7 @@ const {createTestDb}=require('./clocktower-bmr-db.cjs');
 const {startBmr,advanceBmr,bmrProjection,correctBmrMember}=require('../lib/clocktower/bmr-engine.ts');
 const {makeBmrInformation}=require('../lib/clocktower/bmr-information.ts');
 (async()=>{
- const db=await createTestDb();for(const migration of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+migration,'utf8'));
+ const db=await createTestDb();for(const migration of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&!f.includes('video')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+migration,'utf8'));
  const world=process.env.CLOCKTOWER_WORLD_TEST==='1';
  const host='10000000-0000-0000-0000-000000000001';let eid='20000000-0000-0000-0000-000000000001';
  const ids=Array.from({length:7},(_,i)=>`30000000-0000-0000-0000-${String(i+1).padStart(12,'0')}`);

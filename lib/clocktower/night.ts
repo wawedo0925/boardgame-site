@@ -7,6 +7,7 @@ export const OTHER_NIGHTS = ['독살범','수도사','첩자','역할 변경','�
 export type NightTask = { user_id: string; role: string; key: string };
 export type NightEffect = { source: string; target: string; night: number };
 export type NightEngine = {
+  nightPlayback?: {night:number;status:'running'|'paused'};
   night: number; cursor: number; tasks: NightTask[]; active?: string; finished: boolean;
   red_herring?: string; poison?: NightEffect; protection?: NightEffect; masters: Record<string,string>;
   conditions: Record<string,{drunk?:boolean;poisoned?:boolean;drunk_until?:number;poisoned_until?:number}>;

@@ -10,7 +10,7 @@ export const BMR_OTHER = ['황혼','선원','여관 주인','궁정대신','도�
 export const bmrOrder = (night:number) => night === 1 ? BMR_FIRST : BMR_OTHER;
 export type BmrMemberState = { life:'ALIVE'|'DEAD'|'ZOMBIE'; faction:'GOOD'|'EVIL'; drunk:boolean; poisoned:boolean; protected:boolean; spent:boolean };
 export type BmrState = { cursor:number; notes:string; completed:boolean; automated?:boolean; information?:BmrInformation; auto?:BmrAuto; history?:{night:number;step:string;note:string}[] };
-export type BmrRequestOptions = { character?:boolean; pass?:boolean; living?:boolean; dead?:boolean; engine_key?:string };
+export type BmrRequestOptions = { script?:'SNV'; character?:boolean; pass?:boolean; living?:boolean; dead?:boolean; engine_key?:string };
 export const BMR_HINTS:Record<string,string> = {
  '황혼':'확인: 지난 효과의 만료, 원인 캐릭터의 사망·취함·중독, 낮의 사망·처형, 지속 효과를 마도서에서 갱신하세요. 표시는 자동 해제되지 않습니다.',
  '하수인 정보':'7명 이상: 각 하수인에게 악마와 모든 하수인이 누구인지 이름을 전달하세요. 구체적인 역할은 공개하지 않습니다. 미치광이는 실제 악마가 아닙니다.',

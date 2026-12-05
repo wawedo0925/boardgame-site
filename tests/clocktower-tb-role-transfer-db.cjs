@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('fs');
 const {createTestDb}=require('./clocktower-bmr-db.cjs');
 (async()=>{
- const db=await createTestDb();for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+ const db=await createTestDb();for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&!f.includes('video')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
  const host='10000000-0000-0000-0000-000000000001',ids=Array.from({length:5},(_,i)=>`30000000-0000-0000-0000-${String(i+1).padStart(12,'0')}`);
  let eid='20000000-0000-0000-0000-000000000001';const world=process.env.CLOCKTOWER_WORLD_TEST==='1';
  await db.query('insert into auth.users(id) select unnest($1::uuid[])',[[host,...ids]]);

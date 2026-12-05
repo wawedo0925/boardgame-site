@@ -1,0 +1,5 @@
+import type { ReactNode } from 'react';
+
+export default function ClocktowerGrimoire({items,disabled,onEdit,children}:{items:{id:string;seat:number;name:string;role:string;status:string;notes?:string}[];disabled?:boolean;onEdit:(id:string)=>void;children?:ReactNode}) {
+ return <section className="rounded-3xl border border-white/15 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-xl font-bold">마도서 · {items.length}명</h3>{children}</div><p className="mt-2 text-sm text-zinc-400">참가자를 눌러 역할·상태를 확인하고 수정합니다.</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{items.map(p=><button key={p.id} disabled={disabled} onClick={()=>onEdit(p.id)} className="rounded-2xl border border-white/15 p-4 text-left disabled:opacity-70"><p className="font-bold">{p.seat}. {p.name} · {p.role||'역할 미배정'}</p><p className="mt-2 text-sm text-violet-200">{p.status}</p>{p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-zinc-400">{p.notes}</p>}</button>)}</div></section>;
+}

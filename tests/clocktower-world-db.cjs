@@ -5,7 +5,7 @@ const {createTestDb}=require('./clocktower-bmr-db.cjs');
 const {randomInformation}=require('../lib/clocktower/information.ts');
 (async()=>{
  const db=await createTestDb();
- for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+ for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&!f.includes('video')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
  await db.exec("insert into public.games(id,name) values('40000000-0000-0000-0000-000000000001','시계탑에 흐른 피')");
  const ids=Array.from({length:19},(_,i)=>`30000000-0000-0000-0000-${String(i+1).padStart(12,'0')}`),host=ids[0],admin=ids[18];
  await db.query('insert into auth.users(id) select unnest($1::uuid[])',[ids]);

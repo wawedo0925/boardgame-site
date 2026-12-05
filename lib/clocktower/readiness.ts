@@ -1,3 +1,4 @@
+import { snvSetupErrors } from './snv';
 import type { LiveState } from './live';
 import { validateAssignments } from './setup';
 import { informationErrors } from './information';
@@ -12,14 +13,15 @@ export function readiness(state:LiveState, editing:string[]=[], busy=false):stri
  const name=(id:string)=>members.find(m=>m.user_id===id)?.name??'참가자';
  if(room.phase==='SETUP'){
   for(const m of members)if(!m.actual_role||!m.shown_role)reasons.push(m.name+'님의 역할과 표시 역할을 선택하고 저장해 주세요.');
-  if(room.script==='BMR'){reasons.push(...bmrSetupErrors(members));if(state.bmr?.automated&&!room.roles_released)reasons.push(...bmrInformationErrors(state.bmr.information,members));}
+  if(room.script==='SNV')reasons.push(...snvSetupErrors(members));
+  else if(room.script==='BMR'){reasons.push(...bmrSetupErrors(members));if(state.bmr?.automated&&!room.roles_released)reasons.push(...bmrInformationErrors(state.bmr.information,members));}
   else {
    reasons.push(...validateAssignments(members.map(m=>({user_id:m.user_id,actual_role:m.actual_role??'',shown_role:m.shown_role??''}))));
    reasons.push(...informationErrors(state.engine?.information,state.engine?.red_herring,members));
   }
   if(room.roles_released)for(const m of members.filter(m=>!m.role_confirmed))reasons.push(m.name+'님이 배포된 역할을 확인해야 합니다.');
  }else{
-  const finished=room.script==='BMR'?(state.bmr?.automated?state.bmr.auto?.finished:state.bmr?.completed):state.engine?.night===room.night&&state.engine?.finished;
+  const finished=room.script==='SNV'?state.snv?.engine?.finished:room.script==='BMR'?(state.bmr?.automated?state.bmr.auto?.finished:state.bmr?.completed):state.engine?.night===room.night&&state.engine?.finished;
   if(!finished)reasons.push('밤 능력과 이야기꾼 판정을 마지막 순서까지 완료해 주세요. 자동 진행을 멈췄다면 재개해 주세요.');
   for(const q of state.requests??[]){
    if(q.status==='OPEN')reasons.push(name(q.user_id)+'님이 능력 요청에 응답해야 합니다.');

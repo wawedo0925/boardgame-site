@@ -1,5 +1,6 @@
 'use client';
 import ClocktowerPhaseBar from './ClocktowerPhaseBar';
+import { ClocktowerNextPhase, nightHelp } from './ClocktowerHostControls';
 import { useEffect, useRef, useState } from 'react';
 import { advanceBmr, bmrProjection, startBmr, withNightGossip, bmrSelectionStatus, type BmrAuto, type BmrInput, type Decision } from '@/lib/clocktower/bmr-engine';
 import { bmrExecutionCandidate } from '@/lib/clocktower/bmr';
@@ -7,7 +8,7 @@ import type { LiveState } from '@/lib/clocktower/live';
 import ClocktowerPopup from './ClocktowerPopup';
 import ClocktowerReadiness from './ClocktowerReadiness';
 import ClocktowerMemberChoices from './ClocktowerMemberChoices';
-import { nextFlowLabel } from '@/lib/clocktower/flow';
+import ClocktowerTaskList from './ClocktowerTaskList';
 import ClocktowerBmrReview from './ClocktowerBmrReview';
 import { bmrNightPlayback, setBmrNightPlayback } from '@/lib/clocktower/bmr-night-control';
 type Props={state:LiveState;busy:boolean;error:string;allowPopup:boolean;run:(action:string,data?:Record<string,unknown>)=>Promise<boolean>};
@@ -30,8 +31,8 @@ export default function ClocktowerBmrAutomatic({state,busy,error,run,allowPopup}
   if(!ok)setPaused(true);return ok;
  }
  async function dispatch(input:BmrInput){
-  if(!engine)return;
-  try{setLocalError('');const ok=await commit(advanceBmr({...engine,reviewEnabled:true},input),input);if(ok)setPaused(false);}catch(e){setLocalError(e instanceof Error?e.message:'판정을 확인해 주세요.');setPaused(true);}
+  if(!engine)return false;
+  try{setLocalError('');const ok=await commit(advanceBmr({...engine,reviewEnabled:true},input),input);if(ok)setPaused(false);return ok;}catch(e){setLocalError(e instanceof Error?e.message:'판정을 확인해 주세요.');setPaused(true);return false;}
  }
  async function controlNight(status:'running'|'paused'){
   try{
@@ -56,25 +57,27 @@ export default function ClocktowerBmrAutomatic({state,busy,error,run,allowPopup}
  const voting=(state.votes??[]).some(v=>['WAITING','RUNNING'].includes(v.status));
  const candidate=bmrExecutionCandidate((state.votes??[]).filter(v=>v.day===room.night));
  return <section className="space-y-4 rounded-3xl border border-violet-300/30 p-5">
-  <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-xl font-bold">밤 시트 자동 진행</h3>{room.phase==='NIGHT'&&!engine?.finished&&<button disabled={busy||!!engine?.review} className="rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opacity-40" onClick={()=>void controlNight(playback==='running'?'paused':'running')}>{playback==='waiting'?'밤 능력 진행 시작':playback==='paused'?'밤 능력 진행 재개':'자동 진행 일시정지'}</button>}</div>
-  <p className="text-sm text-zinc-300">매일 밤 이야기꾼이 ‘밤 능력 진행 시작’을 누르면 시트 순서로 요청합니다. 시작 전에는 시간을 자유롭게 조절할 수 있습니다. 전달을 승인하면 효과를 반영하고 다음 차례로 넘어갑니다. 멤버의 결과는 확인할 때까지 남습니다. 자동 진행 중에는 이야기꾼 화면을 켜 두세요.</p>
+  <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-xl font-bold">{room.phase==='NIGHT'?'밤 능력 진행':'낮 능력·판정'}</h3>{room.phase==='NIGHT'&&!engine?.finished&&<button disabled={busy||!!engine?.review} className="rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opacity-40" onClick={()=>void controlNight(playback==='running'?'paused':'running')}>{playback==='waiting'?'밤 능력 진행 시작':playback==='paused'?'밤 능력 진행 재개':'자동 진행 일시정지'}</button>}</div>
+  {room.phase==='NIGHT'&&<p className="text-sm text-zinc-300">{nightHelp}</p>}
   {(localError||error)&&<p role="alert" className="text-red-300">{localError||error}</p>}
   {paused&&<button className={button} disabled={busy} onClick={()=>{attempted.current='';setLocalError('');setPaused(false);}}>최신 상태로 다시 진행</button>}
   {room.phase==='NIGHT'&&<><p>{engine?.finished?'밤 판정 완료':engine?.review?'이야기꾼 결과 검토 중':playback==='waiting'?'밤 능력 시작 대기 · 준비되면 시작 버튼을 눌러 주세요.':playback==='paused'?'밤 능력 일시정지 · 새 요청은 보내지 않습니다. 이미 전달된 요청은 멤버가 응답할 수 있습니다.':engine?.pending?'이야기꾼 판정 대기':request?`${state.members?.find(m=>m.user_id===request.user_id)?.name} · 선택 대기`:'다음 차례 준비 중'}</p>
-   <ClocktowerPhaseBar>{!engine?.finished&&playback!=='running'?<button className={button} disabled={busy||!!engine?.review} onClick={()=>void controlNight('running')}>{playback==='waiting'?'밤 능력 진행 시작':'밤 능력 진행 재개'}</button>:<button className={button} disabled={busy||pending||!engine?.finished||!!engine?.pending||!!engine?.review} onClick={()=>{if(confirm('밤을 마치고 사망·부활을 공개하며 밀담을 시작할까요?'))void dispatch({type:'dawn'});}}>다음 페이즈 · {nextFlowLabel(state)}</button>}</ClocktowerPhaseBar>
-   {engine&&<div className="space-y-2 rounded-2xl border border-white/15 p-4"><h4 className="font-bold">{engine.night}번째 밤 진행 현황 · 이야기꾼 전용</h4>{engine.tasks.map((t,i)=><p key={t.key} aria-current={i===engine.cursor&&!engine.finished?'step':undefined} className={i===engine.cursor&&!engine.finished?'rounded-xl border-2 border-violet-300 bg-violet-400/15 p-3 text-sm font-bold':'p-2 text-sm text-zinc-400'}>{t.role} ({engine.players.find(p=>p.id===t.actor)?.name}) · {i<engine.cursor||engine.finished?'처리 완료 또는 조건 없음':i>engine.cursor?'진행 전':engine.review?'이야기꾼 결과 검토 중':engine.pending?'이야기꾼 선택 대기':request?.status==='OPEN'?'멤버 선택 중':'요청 준비 중'}</p>)}</div>}
+   {!engine?.finished&&playback!=='running'?<ClocktowerPhaseBar><button className={button} disabled={busy||!!engine?.review} onClick={()=>void controlNight('running')}>{playback==='waiting'?'밤 능력 진행 시작':'밤 능력 진행 재개'}</button></ClocktowerPhaseBar>:<ClocktowerNextPhase state={state} busy={busy} error={error||localError} disabled={pending||!engine?.finished||!!engine?.pending||!!engine?.review} onConfirm={()=>dispatch({type:'dawn'})}/>}
+
+   {engine&&<ClocktowerTaskList night={engine.night} items={engine.tasks.map((t,i)=>({key:t.key,role:t.role,actor:engine.players.find(p=>p.id===t.actor)?.name??'참가자',active:i===engine.cursor&&!engine.finished,status:i<engine.cursor||engine.finished?'처리 완료 또는 조건 없음':i>engine.cursor?'진행 전':engine.review?'이야기꾼 검토 중':engine.pending?'이야기꾼 선택 대기':request?.status==='OPEN'?'멤버 선택 중':'요청 준비 중'}))}/>}
    {engine&&!engine.finished&&playback!=='waiting'&&<button disabled={busy||!!engine.review} className="rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opacity-40" onClick={()=>{if(confirm('이 차례를 건너뛸까요? 능력 효과는 적용하지 않습니다.'))void dispatch({type:'skip'});}}>예외 처리 · 이 차례 건너뛰기</button>}
    <ClocktowerReadiness state={state} busy={busy}/>
   </>}
   {room.phase==='DAY'&&engine&&<>
    {engine.players.filter(p=>p.role==='땜장이'&&p.life!=='DEAD').map(p=><button key={p.id} className={button} disabled={busy||voting} onClick={()=>{if(confirm(`${p.name}의 땜장이 능력으로 사망을 시도할까요?`))void dispatch({type:'tinker',target:p.id});}}>땜장이 · 사망 판정</button>)}
-   <ClocktowerPhaseBar>{engine.executionPending?<button className={button} disabled={busy||!!engine.review||!!engine.pending||(state.moon_choices??[]).some(c=>c.status==='OPEN')} onClick={()=>void dispatch({type:'moon_night'})}>다음 페이즈 · 다음 밤 시작</button>:room.day_stage==='PRIVATE'?<button className={button} disabled={busy||!!engine.pending||!!engine.review} onClick={()=>void run('flow_next',{revision:room.flow_revision??0})}>다음 페이즈 · 전체 토론·지목 시작</button>:<button className={button} disabled={busy||voting||!!engine.pending||!!engine.review} onClick={()=>{if(confirm(`처형 대상: ${state.members?.find(m=>m.user_id===candidate)?.name??'없음'}. 처형을 확정하고 다음 단계로 넘어갈까요?`))void dispatch({type:'execution',target:candidate});}}>다음 페이즈 · 처형 확정 · 다음 밤</button>}</ClocktowerPhaseBar>
+   <ClocktowerNextPhase state={state} busy={busy} error={error||localError} disabled={voting||!!engine.pending||!!engine.review||!!engine.executionPending&&(state.moon_choices??[]).some(c=>c.status==='OPEN')} label={engine.executionPending?'다음 밤 시작':undefined} onConfirm={()=>engine.executionPending?dispatch({type:'moon_night'}):room.day_stage==='PRIVATE'?run('flow_next',{revision:room.flow_revision??0}):dispatch({type:'execution',target:candidate})}>{room.day_stage==='NOMINATIONS'&&!engine.executionPending&&<p className="font-bold">처형 후보: {state.members?.find(m=>m.user_id===candidate)?.name??'없음'}</p>}</ClocktowerNextPhase>
+
   </>}
   {!!unread.length&&<details><summary>전달 완료 · 확인 대기 {unread.length}건</summary>{unread.map(q=><p className="mt-2 text-sm" key={q.id}>{state.members?.find(m=>m.user_id===q.user_id)?.name} · {q.prompt}</p>)}</details>}
   {engine&&<details><summary>자동 판정 기록</summary>{engine.log.map((line,i)=><p className="mt-2 text-sm text-zinc-300" key={i}>{line}</p>)}</details>}
   {engine?.pending&&hiddenDecision===`${state.bmr_revision}:${engine.pending.decision.key}`&&<button className={button} onClick={()=>setHiddenDecision('')}>이야기꾼 판정 계속하기</button>}
-  {allowPopup&&engine?.pending&&hiddenDecision!==`${state.bmr_revision}:${engine.pending.decision.key}`&&<DecisionPopup key={`${state.bmr_revision}:${engine.pending.decision.key}`} engine={engine} decision={engine.pending.decision} busy={busy} error={error||localError} close={()=>setHiddenDecision(`${state.bmr_revision}:${engine.pending!.decision.key}`)} decide={value=>dispatch({type:'choice',key:engine.pending!.decision.key,value})}/>}
-  {engine?.review&&<ClocktowerBmrReview key={`${room.id}:${state.bmr_revision}`} engine={engine} busy={busy} error={error||localError} allowPopup={allowPopup} approve={(result,notices)=>dispatch({type:'approve',result,notices})} revise={()=>dispatch({type:'revise'})}/>}
+  {allowPopup&&engine?.pending&&hiddenDecision!==`${state.bmr_revision}:${engine.pending.decision.key}`&&<DecisionPopup key={`${state.bmr_revision}:${engine.pending.decision.key}`} engine={engine} decision={engine.pending.decision} busy={busy} error={error||localError} close={()=>setHiddenDecision(`${state.bmr_revision}:${engine.pending!.decision.key}`)} decide={async value=>{await dispatch({type:'choice',key:engine.pending!.decision.key,value});}}/>}
+  {engine?.review&&<ClocktowerBmrReview key={`${room.id}:${state.bmr_revision}`} engine={engine} busy={busy} error={error||localError} allowPopup={allowPopup} approve={async(result,notices)=>{await dispatch({type:'approve',result,notices});}} revise={async()=>{await dispatch({type:'revise'});}}/>}
  </section>;
 }
 function DecisionPopup({engine,decision,busy,error,decide,close}:{engine:BmrAuto;decision:Decision;busy:boolean;error:string;decide:(value:string)=>Promise<void>;close:()=>void}){

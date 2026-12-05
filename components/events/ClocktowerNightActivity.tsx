@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { LiveMember } from '@/lib/clocktower/live';
+import { SNV_ROLES } from '@/lib/clocktower/snv';
 import { BMR_ROLES, type BmrRequestOptions } from '@/lib/clocktower/bmr';
 import { ClocktowerName } from './ClocktowerSeating';
 
@@ -31,7 +32,7 @@ export default function ClocktowerNightActivity({id,prompt,message,members,count
     {children}
     {message!==undefined&&<p className="whitespace-pre-wrap rounded-2xl bg-violet-400/10 p-5 text-2xl font-bold leading-relaxed">{message}</p>}
     {options?.pass&&<label className="flex items-center gap-3"><input type="checkbox" disabled={busy||remaining>0} checked={pass} onChange={e=>{setPass(e.target.checked);setPicked([]);}}/>이번에는 능력을 사용하지 않기</label>}
-    {options?.character&&!pass&&<label className="block">캐릭터 선택<select className="mt-2 w-full rounded-xl border border-white/20 bg-zinc-900 p-3" disabled={busy||remaining>0} value={character} onChange={e=>setCharacter(e.target.value)}><option value="">선택해 주세요</option>{BMR_ROLES.map(r=><option key={r.name}>{r.name}</option>)}</select></label>}
+    {options?.character&&!pass&&<label className="block">캐릭터 선택<select className="mt-2 w-full rounded-xl border border-white/20 bg-zinc-900 p-3" disabled={busy||remaining>0} value={character} onChange={e=>setCharacter(e.target.value)}><option value="">선택해 주세요</option>{(options?.script==='SNV'?SNV_ROLES:BMR_ROLES).map(r=><option key={r.name}>{r.name}</option>)}</select></label>}
     {count>0&&!pass&&<><p className="text-sm text-violet-200">{count}명 선택 · {picked.length}/{count}{count>1&&" · 선택한 순서대로 번호가 표시돼요"}</p>
       <div className="grid grid-cols-2 gap-2">{members.map(m=><button key={m.user_id} aria-pressed={picked.includes(m.user_id)} disabled={busy||remaining>0||!eligible(m)} className={`min-h-16 rounded-xl border p-3 text-left disabled:opacity-40 ${!eligible(m)?'cursor-not-allowed border-zinc-700 bg-zinc-800 text-zinc-400 disabled:opacity-100':picked.includes(m.user_id)?'border-violet-300 bg-violet-400/20':'border-white/15'}`} onClick={()=>{if(busy||remaining>0||!eligible(m))return;setPicked(p=>p.includes(m.user_id)?p.filter(id=>id!==m.user_id):p.length<count?[...p,m.user_id]:count===1?[m.user_id]:p);}}>{m.seat}. <ClocktowerName member={m}/>{!eligible(m)&&<span className="ml-2 text-xs">사망 · 선택 불가</span>}{eligible(m)&&picked.includes(m.user_id)&&<span aria-label={`선택 순서 ${picked.indexOf(m.user_id)+1}번`} className="ml-2 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-violet-200 px-1 text-sm font-bold text-violet-950">{picked.indexOf(m.user_id)+1}</span>}</button>)}</div>
     </>}

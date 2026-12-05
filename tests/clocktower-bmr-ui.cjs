@@ -11,7 +11,7 @@ const base={room:{id:'room',phase:'NIGHT',night:2,flow_revision:3},bmr_revision:
 const run=async(action,data)=>{calls.push({action,data});return true;};
 function render(state=base){cursor=0;return mod.exports.default({state,run,busy:false,error:''});}
 (async()=>{
- let tree=render();nodes(tree).find(n=>n.type==='button'&&text(n).includes('Alice')).props.onClick();
+ let tree=render();nodes(tree).find(n=>n.type==='./ClocktowerGrimoire').props.onEdit('u');
  tree=render({...base,bmr_revision:8});const editor=nodes(tree).find(n=>typeof n.type==='function'&&n.type.name==='BmrMemberEditor');
  assert.equal(editor.props.revision,7,'member editor must retain opening revision across polling');
  const editProps={...editor.props,setup:true,members:[...base.members,{user_id:'b',name:'아라',actual_role:'도박사',shown_role:'도박사'}],run};

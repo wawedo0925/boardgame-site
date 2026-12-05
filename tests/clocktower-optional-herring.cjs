@@ -11,7 +11,7 @@ assert.deepEqual(informationErrors(draft.information,undefined,members),[]);
 assert(!propose({user_id:members[3].user_id,role:'첩자',key:'spy'},[],{...emptyEngine(),...draft,red_herring:members[0].user_id},members).result.includes('점쟁이 허상'));
 (async()=>{
  const db=await createTestDb();
- for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+ for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&!f.includes('video')&&f>'20260926010000_clocktower_bad_moon_rising.sql').sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
  // Repeat safely, as dashboard deployments may be retried.
  await db.exec(fs.readFileSync('supabase/migrations/20261107010000_clocktower_optional_herring.sql','utf8'));
  const host='10000000-0000-0000-0000-000000000001',event='20000000-0000-0000-0000-000000000001';

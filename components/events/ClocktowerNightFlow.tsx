@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { approveEffects, beginNight, emptyEngine, evil, impaired, nextTask, propose, taskRequest, type NightEngine, type NightTask } from '@/lib/clocktower/night';
 import type { LiveMember, LiveRequest, LiveState } from '@/lib/clocktower/live';
 import { canAdvanceNight } from '@/lib/clocktower/request-progress';
+import ClocktowerPhaseBar from './ClocktowerPhaseBar';
 import ClocktowerNightTimeline from './ClocktowerNightTimeline';
 import ClocktowerPopup from './ClocktowerPopup';
 import ClocktowerMemberChoices from './ClocktowerMemberChoices';
+import { ClocktowerReviewActions, nightHelp } from './ClocktowerHostControls';
 import { ClocktowerName } from './ClocktowerSeating';
 type Run=(action:string,data?:Record<string,unknown>)=>Promise<boolean>;
 const button='rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opacity-40';
@@ -20,9 +22,19 @@ export default function ClocktowerNightFlow({state,run,busy,allowPopup,error}:{s
   const attempted=useRef('');
   const current=state.requests?.find(q=>q.id===engine.active);
   const ready=canAdvanceNight(current);
+  const playback=engine.night!==room.night?'waiting':engine.nightPlayback?.night===room.night?engine.nightPlayback.status:'running';
+  async function controlNight(){
+    attempted.current='';setPaused(false);
+    if(engine.night!==room.night){
+      const started=beginNight(engine,room.night,members);
+      if(needsHerring(members)&&!started.red_herring)started.red_herring=members.find(m=>!evil(m))?.user_id;
+      started.nightPlayback={night:room.night,status:'running'};
+      if(!await run('engine_start',{version,state:started}))setPaused(true);
+    }else if(!await run('tb_night_control',{version,revision:room.flow_revision??0,status:playback==='running'?'paused':'running'}))setPaused(true);
+  }
   const unread=(state.requests??[]).filter(q=>q.night===room.night&&q.status==='RESOLVED'&&!q.acknowledged);
   useEffect(()=>{
-    if(room.phase!=='NIGHT'||busy||paused||settings)return;
+    if(room.phase!=='NIGHT'||busy||paused||settings||playback!=='running')return;
     const key=`${room.night}:${version}`;
     if(attempted.current===key)return;
     if(engine.night===room.night&&(!ready||engine.finished))return;
@@ -38,16 +50,19 @@ export default function ClocktowerNightFlow({state,run,busy,allowPopup,error}:{s
   });
   if(room.phase==='ENDED')return null;
   const task=engine.tasks[engine.cursor];
+  if(room.phase!=='NIGHT')return <details className="rounded-2xl border border-white/15 p-5"><summary className="cursor-pointer font-bold">고급 판정 설정</summary><NightSettings key={version} engine={engine} members={members} locked={room.phase!=='SETUP'&&!!engine.red_herring} busy={busy} save={updated=>run('engine_settings',{version,state:updated}).then(()=>{})}/></details>;
   return <section className="space-y-4 rounded-3xl border border-violet-400/30 bg-violet-400/5 p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold">밤 시트 자동 진행</h2><button disabled={busy} className={button} onClick={()=>setSettings(!settings)}>{settings?'설정 닫기':'판정 설정'}</button></div>
-    <p className="text-sm leading-6 text-zinc-400">밤을 시작하면 시트 순서로 요청합니다. 제안은 이야기꾼에게만 보이며, 전달을 승인하면 다음 차례로 넘어갑니다. 멤버의 결과는 확인할 때까지 남습니다. 낮으로 넘어가기 전에는 모두 확인해 주세요. 자동 진행 중에는 이야기꾼 화면을 켜 두세요.</p>
-    {settings&&<NightSettings key={version} engine={engine} members={members} locked={room.phase!=='SETUP'&&!!engine.red_herring} busy={busy} save={async updated=>{if(await run('engine_settings',{version,state:updated}))setSettings(false);}}/>}
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold">밤 능력 진행</h2><button disabled={busy} className={button} onClick={()=>setSettings(!settings)}>{settings?'설정 닫기':'판정 설정'}</button></div>
+    <p className="text-sm leading-6 text-zinc-400">{nightHelp}</p>
+    {settings&&<NightSettings key={version} engine={engine} members={members} locked={!!engine.red_herring} busy={busy} save={async updated=>{if(await run('engine_settings',{version,state:updated}))setSettings(false);}}/>}
     {room.phase==='NIGHT'&&<>
+      {(playback==='waiting'||playback==='paused')&&!engine.finished&&<ClocktowerPhaseBar><button disabled={busy} className="rounded-xl bg-violet-400 px-4 py-3 font-bold text-zinc-950 disabled:opacity-40" onClick={()=>void controlNight()}>{playback==='waiting'?'밤 능력 진행 시작':'밤 능력 진행 재개'}</button></ClocktowerPhaseBar>}
+      {playback==='waiting'&&engine.finished&&<ClocktowerPhaseBar><button disabled={busy} className={button} onClick={()=>void controlNight()}>밤 능력 진행 시작</button></ClocktowerPhaseBar>}
       {engine.night===room.night&&<ClocktowerNightTimeline engine={engine} members={members} current={current}/>}
-      <div className="flex flex-wrap gap-2"><button className={button} onClick={()=>setPaused(!paused)}>{paused?'자동 진행 재개':'자동 진행 일시정지'}</button><button disabled={busy} className={button} onClick={()=>{attempted.current='';setPaused(false);void run('engine_settings',{version,state:engine});}}>연결 후 진행 재시도</button></div>
+      <div className="flex flex-wrap gap-2">{!engine.finished||engine.night!==room.night?<button disabled={busy} className={button} onClick={()=>void controlNight()}>{playback==='waiting'?'밤 능력 진행 시작':playback==='paused'?'밤 능력 진행 재개':'자동 진행 일시정지'}</button>:null}<button disabled={busy} className={button} onClick={()=>{attempted.current='';setPaused(false);}}>최신 상태로 다시 진행</button></div>
       {!!unread.length&&<details className="rounded-xl border border-white/15 p-3"><summary className="cursor-pointer text-sm">결과 확인 대기 {unread.length}건</summary><div className="mt-3 space-y-3">{unread.map(q=><div key={q.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{members.find(m=>m.user_id===q.user_id)?.name??'참가자'} · {q.prompt}</span><button disabled={busy} className={button} onClick={()=>{if(confirm('멤버가 현장에서 결과를 확인했나요?'))void run('ack_offline',{request_id:q.id});}}>현장에서 확인 완료</button></div>)}</div></details>}
       {paused&&<p className="text-amber-200">자동 요청을 일시정지했습니다.</p>}
-      {engine.night!==room.night?<p>밤 순서를 준비하고 있습니다.</p>:engine.finished?<p className="text-emerald-300">밤 시트 완료 · 낮 시작 버튼으로 사망을 공개하세요.</p>:<>
+      {engine.night!==room.night?<p>밤 능력 시작 대기 · 준비되면 시작 버튼을 눌러 주세요.</p>:engine.finished?<p className="text-emerald-300">밤 시트 완료 · 낮 시작 버튼으로 사망을 공개하세요.</p>:<>
         <p className="font-bold">{engine.cursor+1} / {engine.tasks.length} · {task?.role} · {members.find(m=>m.user_id===task?.user_id)?.name}</p>
         {current?.status==='OPEN'&&<p>멤버가 대상을 선택하고 있습니다.</p>}
         {task&&current?.status==='SUBMITTED'&&<ProposalReview key={`${current.id}:${version}`} task={task} request={current} engine={engine} members={members} busy={busy} allowPopup={allowPopup} error={error} approve={(result,proposal)=>{const effects=approveEffects(task,current.targets,engine,members,{...proposal,result});return run('engine_approve',{version,request_id:current.id,result,...effects});}}/>}
@@ -73,7 +88,7 @@ function ProposalReview({task,request,engine,members,busy,allowPopup,error,appro
   const proposal=propose(task,request.targets,engine,members,{victim,successor});
   const result=text??proposal.result;
   const choiceMissing=task.role==='임프'?proposal.requiresChoice:task.role==='점쟁이'&&!engine.red_herring?true:proposal.requiresChoice&&text===null;
-  return <><button className={button} onClick={()=>setClosed(false)}>능력 결과 검토 열기</button>{allowPopup&&!closed&&<ClocktowerPopup title={`${task.role}(${members.find(m=>m.user_id===task.user_id)?.name??'참가자'}) · 결과 검토`} subtitle="이야기꾼 전용" busy={busy} onClose={()=>setClosed(true)}><div className="space-y-4">{error&&<p role="alert" className="text-red-300">{error}</p>}
+  return <><button className={button} onClick={()=>setClosed(false)}>능력 결과 검토 열기</button>{allowPopup&&!closed&&<ClocktowerPopup title={`${task.role} (${members.find(m=>m.user_id===task.user_id)?.name??'참가자'}) · 결과 검토`} subtitle="이야기꾼 전용" busy={busy} onClose={()=>setClosed(true)}><div className="space-y-4">{error&&<p role="alert" className="text-red-300">{error}</p>}
     {request.targets.length>0&&<div className="flex flex-wrap items-baseline gap-x-3 gap-y-2"><span className="text-sm">멤버 선택:</span>{request.targets.map(id=>{const member=members.find(m=>m.user_id===id);return <span key={id} className="inline-flex flex-wrap items-baseline gap-1.5"><span className="text-base font-semibold">{member?.name??'참가자'}</span><small className="text-xs text-zinc-400">({member?.actual_role||'역할 미배정'})</small></span>;})}</div>}
     <h3 className="font-bold text-violet-200">시스템 제안 · 이야기꾼만 볼 수 있습니다</h3>
     <ul className="space-y-2 text-sm leading-6 text-amber-200">{proposal.reason.map((reason,i)=><li key={i}>{reason}</li>)}</ul>
@@ -100,7 +115,7 @@ function ProposalReview({task,request,engine,members,busy,allowPopup,error,appro
       <p className="text-xs text-zinc-400">{proposal.truthResult===undefined?'정상 기준의 정보 조합을 만들 수 없습니다. 위장 설정 등을 확인하고 직접 수정해 주세요.':'진실된 정보는 현재 허상·위장 설정을 반영한 정상 능력 기준입니다. 실제 취함 상태나 역할은 바뀌지 않습니다.'}</p>
     </div>}
     {editing?<textarea rows={6} maxLength={2000} className={field} value={result} onChange={e=>setText(e.target.value)}/>:<p className="whitespace-pre-wrap rounded-xl bg-violet-400/10 p-4">{result}</p>}
-    <div className="flex flex-wrap gap-3"><button disabled={busy||!result.trim()||!!choiceMissing} className="rounded-xl bg-violet-400 px-4 py-3 font-bold text-zinc-950 disabled:opacity-40" onClick={()=>void approve(result,proposal)}>확인하고 전달</button><button disabled={busy} className={button} onClick={()=>{setEditing(!editing);if(!editing)setText(result);}}>{editing?'수정 내용 미리보기':'수정'}</button></div>
+    <ClocktowerReviewActions busy={busy} disabled={!result.trim()||!!choiceMissing} editing={editing} onApprove={()=>void approve(result,proposal)} onEdit={()=>{setEditing(!editing);if(!editing)setText(result);}}/>
     <p className="text-xs text-zinc-500">답안 문구를 수정해도 위의 상태 반영 내용은 바뀌지 않습니다. 판정 상태는 설정에서 변경하세요.</p>
   </div></ClocktowerPopup>}</>;
 }
