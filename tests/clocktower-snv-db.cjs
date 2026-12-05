@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
 require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,f);
 const {createTestDb}=require('./clocktower-bmr-db.cjs');
-const {startSnv,tickSnv,answerSnv,approveSnv,snvProjection,snvDawn,snvExecution}=require('../lib/clocktower/snv-engine.ts');
+const {startSnv,tickSnv,answerSnv,approveSnv,snvProjection,snvDawn,snvExecution,snvCorrect,snvDayAction,snvImpaired}=require('../lib/clocktower/snv-engine.ts');
 (async()=>{
 const db=await createTestDb();
 for(const f of fs.readdirSync('supabase/migrations').filter(f=>f.includes('clocktower')&&f>'20260926010000_clocktower_bad_moon_rising.sql'&&!f.includes('video')).sort()){
@@ -42,6 +42,24 @@ await action('snv_day_submit',{role:'곡예사',text:'공개 추측',targets:[],
 await login(players[2]);s=await snap();assert.deepEqual(s.snv_claims.map(c=>c.role),['곡예사']);
 await login(host);s=await snap();assert.equal(s.snv_claims.length,2);
 for(const claim of s.snv_claims){const current=await snap();await commit({...current.snv.engine,out:{notices:[]}},{claim_id:claim.id});}
+// Persist special-ability state through the same RPC used by the host UI.
+await db.exec('begin');
+try{
+ s=await snap();e=s.snv.engine;
+ e.players[0].spent=['시계공'];e.players[1].role='철학자';e.players[1].acquired='화가';e.players[1].spent=['철학자'];
+ await commit(e);
+ for(const index of [0,1]){
+  s=await snap();const p=s.snv.engine.players[index];
+  await commit(snvCorrect(s.snv.engine,p.id,{role:p.role,faction:'EVIL',alive:true,drunk:false,poisoned:false,protected:false},'소속 수정 검증'));
+ }
+ s=await snap();assert.deepEqual(s.snv.engine.players[0].spent,['시계공']);assert.equal(s.snv.engine.players[1].acquired,'화가');assert.ok(snvImpaired(s.snv.engine,players[4]));
+ await login(players[1]);s=await snap();assert.equal(s.members.find(m=>m.user_id===players[1]).faction,'EVIL');assert.equal(s.snv,undefined);await login(host);
+ s=await snap();e=s.snv.engine;e.players[3].role='얼뜨기';e.players[3].alive=false;e.manual[players[3]]={drunk:true,poisoned:false,protected:false};await commit(e);
+ const declaration={actor:players[3],role:'얼뜨기',targets:[players[0]],text:'공개 선택',result:''};
+ s=await snap();await commit(snvDayAction(s.snv.engine,declaration));s=await snap();assert.ok(s.snv.engine.players[3].spent.includes('얼뜨기'));
+ const p=s.snv.engine.players[3];await commit(snvCorrect(s.snv.engine,p.id,{role:p.role,faction:p.faction,alive:false,drunk:false,poisoned:false,protected:false},'취함 해제'));
+ s=await snap();await commit(snvDayAction(s.snv.engine,declaration));s=await snap();assert.equal(s.snv.engine.winner,undefined);
+}finally{await db.exec('rollback');await login(host);}
 await action('flow_next');
 // Nominations pause before voting until Witch adjudication is persisted.
 await action('vote_nominate',{nominator:players[0],nominee:players[1]});s=await snap();const vote=s.votes.find(v=>v.status==='WAITING');assert.ok(vote);

@@ -190,7 +190,9 @@ export function snvNomination(old:SvEngine,actor:string):SvEngine{
 }
 export function snvCorrect(old:SvEngine,id:string,values:{role:string;faction:'GOOD'|'EVIL';alive:boolean;drunk:boolean;poisoned:boolean;protected:boolean},reason:string):SvEngine{
  if(!reason.trim())throw Error('수정 사유를 입력해 주세요.');const e=copy(old),p=get(e,id);if(e.review||e.waiting)throw Error('진행 중인 차례를 먼저 완료해 주세요.');
- const changed=p.role!==values.role||p.faction!==values.faction;p.faction=values.faction;if(changed)changeRole(e,p,values.role);
+ const roleChanged=p.role!==values.role,factionChanged=p.faction!==values.faction;p.faction=values.faction;
+ if(roleChanged)changeRole(e,p,values.role);
+ else if(factionChanged)notice(e,p.id,`현재 당신의 소속은 ${p.faction==='GOOD'?'선한':'악한'} 팀입니다.`);
  if(p.alive&&!values.alive)kill(e,id);else p.alive=values.alive;
  e.manual[id]={drunk:values.drunk,poisoned:values.poisoned,protected:values.protected};log(e,`${p.name} · ${reason}`);pendingSweetheart(e);return e;
 }
@@ -202,7 +204,7 @@ export function snvDayAction(old:SvEngine,a:SvDayAction):SvEngine{
  if(a.role==='곡예사'&&real&&p.alive){if(e.night!==p.born)throw Error('처음 낮에만 추측할 수 있습니다.');const items=[...(e.guesses[p.id]?.day===e.night?e.guesses[p.id].items:[]),...a.guesses??[]];if(items.length>5||items.some(g=>!snvKind(g.role)||!e.players.some(p=>p.id===g.id)))throw Error('최대 다섯 가지 참가자·캐릭터 추측을 기록하세요.');e.guesses[p.id]={day:e.night,items,correct:(e.guesses[p.id]?.day===e.night?e.guesses[p.id].correct??0:0)+(a.guesses??[]).filter(g=>get(e,g.id).role===g.role).length};}
  if(a.role==='화가'&&real){if(!p.alive||p.spent.includes('화가'))throw Error('사용할 수 없는 화가 능력입니다.');p.spent.push('화가');}
  if(['화가','백치천재'].includes(a.role)){if(!a.result.trim())throw Error('비공개 답변을 입력해 주세요.');notice(e,p.id,a.result);}
- if(a.role==='얼뜨기'&&real&&!p.alive&&!snvImpaired(e,p.id)&&!p.spent.includes('얼뜨기')){const t=get(e,a.targets[0]);if(!t.alive)throw Error('생존자를 선택하세요.');p.spent.push('얼뜨기');if(t.faction==='EVIL')win(e,p.faction==='GOOD'?'EVIL':'GOOD','얼뜨기가 악한 플레이어를 선택했습니다.');}
+ if(a.role==='얼뜨기'&&real&&!p.alive&&!p.spent.includes('얼뜨기')){const t=get(e,a.targets[0]);if(!t.alive)throw Error('생존자를 선택하세요.');p.spent.push('얼뜨기');if(!snvImpaired(e,p.id)&&t.faction==='EVIL')win(e,p.faction==='GOOD'?'EVIL':'GOOD','얼뜨기가 악한 플레이어를 선택했습니다.');}
  if(a.execute){
   const mad=e.effects.some(f=>f.kind==='mad'&&f.target===p.id&&f.until>e.night&&works(e,get(e,f.source)));
   if(!(a.role==='변종'&&real&&healthy||a.role==='세레노버스'&&mad))throw Error('유효한 집착 처형 능력이 없습니다.');
