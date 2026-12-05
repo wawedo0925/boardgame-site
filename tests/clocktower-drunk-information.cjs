@@ -33,7 +33,7 @@ for(const role of ['사서','세탁부','수사관']) {
  clue.storytellerEdited=true;
  const manual=propose(task,[],JSON.parse(JSON.stringify(e)),members);
  assert.match(manual.result,/P2.*P3/);assert.ok(manual.result.includes(clue.role));
- assert.equal(manual.falseResult,undefined);assert.equal(manual.drunkMemoryKey,undefined);
+ assert.ok(manual.falseResult);assert.equal(manual.drunkMemoryKey,undefined);
  assert.equal(approveEffects(task,[],e,members,manual).changes.length,0);
  if(role==='사서'){clue.none=true;assert.equal(propose(task,[],e,members).result,'외지인은 0명입니다.');}
  delete clue.storytellerEdited;

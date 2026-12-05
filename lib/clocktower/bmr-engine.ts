@@ -8,12 +8,13 @@ type Task = { actor:string; role:string; key:string };
 export type Decision = { key:string; title:string; description:string; options:{value:string;label:string}[]; text?:boolean; initial?:string };
 type Operation = { kind:'task'; task:Task; targets:string[]; answer:{character?:string;pass?:boolean}; requestId?:string } | {kind:'execution';target:string|null} | {kind:'tinker';target:string};
 export type BmrAuto = {
+ falseAnswers?:Record<string,string>;
  nightPlayback?:{night:number;status:'running'|'paused'};
  manual?:Record<string,{drunk:boolean;poisoned:boolean;protected:boolean}>;
  reviewEnabled?:boolean;
  initialInformation?:Record<string,string>;
  initialGrandchildren?:Record<string,string>;
- review?:{information?:{status:string;impaired:boolean;truth?:string;falseResult?:string};op:Operation;answers:Record<string,string>;result:string;notices:{user_id:string;result:string}[];changes:string[]};
+ review?:{information?:{status:string;impaired:boolean;truth?:string;falseResult?:string;memoryKey?:string};op:Operation;answers:Record<string,string>;result:string;notices:{user_id:string;result:string}[];changes:string[]};
  moonBluffs?:Record<string,boolean>; executionPending?:boolean;
  version:1; night:number; phase:'NIGHT'|'DAY'|'ENDED'; players:Player[]; effects:Effect[];
  tasks:Task[]; cursor:number; serial:number; finished:boolean; awake:string[];
@@ -292,7 +293,7 @@ export function bmrInformationPreview(e:BmrAuto,op:Operation){
   const n=op.targets.filter(id=>e.awake.includes(id)).length;
   truth=String(n)+'명';falseResult=String((n+1)%3)+'명';
  }
- if(role==='할머니'&&e.grandchildren[p.id]){
+ if(role==='할머니'&&(e.night===1||op.task.role.startsWith('초기:'))&&e.grandchildren[p.id]){
   const child=player(e,e.grandchildren[p.id]);truth='손주: '+child.name+' · '+child.role;
   const other=BMR_ROLES.find(r=>r.type==='주민'&&r.name!==child.role);
   if(other)falseResult='손주: '+child.name+' · '+other.name;
@@ -300,9 +301,11 @@ export function bmrInformationPreview(e:BmrAuto,op:Operation){
  if(role==='대부'&&(e.night===1||op.task.role.startsWith('초기:'))){
   truth=bmrInformationDraft('대부',e.players.map(x=>({user_id:x.id,name:x.name,seat:x.seat,alive:publicAlive(x),actual_role:x.role,shown_role:x.shown})));
   const absent=BMR_ROLES.find(r=>r.type==='외지인'&&!e.players.some(p=>p.role===r.name));
-  if(absent)falseResult='참여 중인 외지인: '+absent.name;
+  falseResult=absent?'참여 중인 외지인: '+absent.name:'참여 중인 외지인: 없음';
  }
- return {status,impaired,truth,falseResult};
+ const memoryKey=truth!==undefined?JSON.stringify([p.id,role,[...op.targets].sort(),truth]):undefined;
+ if(memoryKey&&e.falseAnswers?.[memoryKey]!==undefined)falseResult=e.falseAnswers[memoryKey];
+ return {status,impaired,truth,falseResult,memoryKey};
 }
 function validateTargets(e:BmrAuto,w:NonNullable<BmrAuto['waiting']>,targets:string[],answer:Extract<BmrInput,{type:'answer'}>['answer']):string|null {
  const o=w.spec.options,pass=!!answer?.pass;
@@ -329,6 +332,8 @@ function execute(e:BmrAuto,op:Operation,answers:Record<string,string>,approval?:
     e.review={information:bmrInformationPreview(draft,op),op,answers,result,notices:draft.out.notices,changes:[...draft.log.slice(e.log.length),...draft.players.flatMap(p=>{const before=player(e,p.id),life={ALIVE:'생존',DEAD:'사망',ZOMBIE:'사망 위장'};return [...(before.life!==p.life?[`${p.name}: ${life[before.life]} → ${life[p.life]}`]:[]),...(before.spent!==p.spent?[`${p.name}: 일회용 능력 ${p.spent?'소모':'회복'}`]:[]),...(before.faction!==p.faction?[`${p.name}: ${p.faction==='EVIL'?'악한':'선한'} 팀으로 변경`]:[]),...(!!e.charged[p.id]!==!!draft.charged[p.id]?[`${p.name}: ${draft.charged[p.id]?'다음 공격 3명 충전':'충전 해제'}`]:[])];}),...draft.effects.filter(f=>!e.effects.some(old=>JSON.stringify(old)===JSON.stringify(f))).map(f=>`${player(draft,f.target).name}: ${({drunk:'취함',poison:'중독',safe:'밤 사망 보호',execution:'처형 사망 보호',exorcism:'구마'})[f.kind]} (${f.role})`)]};
     return e;
    }
+   const preview=bmrInformationPreview(draft,op);
+   if(preview.impaired&&preview.memoryKey&&preview.falseResult!==undefined)draft.falseAnswers={...draft.falseAnswers,[preview.memoryKey]:preview.falseResult};
    if(approval?.result!==undefined){if(!approval.result.trim()||approval.result.length>2000)throw Error('전달 내용을 1~2000자로 입력하세요.');result=approval.result;}
    if(approval?.notices){if(approval.notices.length!==draft.out.notices.length||approval.notices.some(t=>!t.trim()||t.length>2000))throw Error('비공개 안내 내용을 확인하세요.');draft.out.notices=draft.out.notices.map((n,i)=>({...n,result:approval.notices![i]}));}
    if(op.requestId)draft.out.resolved={id:op.requestId,result};

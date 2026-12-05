@@ -5,7 +5,7 @@ export type SvPlayer={id:string;name:string;seat:number;role:string;faction:'GOO
 type Effect={source:string;role:string;target:string;kind:'poison'|'drunk'|'curse'|'mad';until:number;character?:string;permanent?:boolean;deadSource?:boolean};
 export type SvTask={actor:string;role:string;key:string};
 export type SvReview={task:SvTask;request?:string;targets:string[];answer:{character?:string;pass?:boolean};result:string;choices:number;allowed:string[];hint:string;arbitrary?:boolean};
-export type SvEngine={version:1;night:number;phase:'NIGHT'|'DAY'|'ENDED';running:boolean;finished:boolean;players:SvPlayer[];effects:Effect[];done:string[];review?:SvReview;waiting?:SvTask;serial:number;fangUsed:boolean;twins:Record<string,string>;retained:Record<string,{source:string;neighbor:string}>;deaths:{id:string;night:number;phase:string;role:string;demon:boolean;healthy:boolean}[];manual:Record<string,{drunk:boolean;poisoned:boolean;protected:boolean}>;guesses:Record<string,{day:number;items:{id:string;role:string}[];correct?:number}>;executed:number[];votes:LiveVote[];log:string[];winner?:'GOOD'|'EVIL';reason?:string;arbitraryNight?:number;out:{request?:{user_id:string;target_count:number;allow_self:boolean;prompt:string;options:ReturnType<typeof snvPreset>['options']};resolve?:{id:string;result:string};retry?:string;notices:{user_id:string;result:string}[]}};
+export type SvEngine={falseAnswers?:Record<string,string>;version:1;night:number;phase:'NIGHT'|'DAY'|'ENDED';running:boolean;finished:boolean;players:SvPlayer[];effects:Effect[];done:string[];review?:SvReview;waiting?:SvTask;serial:number;fangUsed:boolean;twins:Record<string,string>;retained:Record<string,{source:string;neighbor:string}>;deaths:{id:string;night:number;phase:string;role:string;demon:boolean;healthy:boolean}[];manual:Record<string,{drunk:boolean;poisoned:boolean;protected:boolean}>;guesses:Record<string,{day:number;items:{id:string;role:string}[];correct?:number}>;executed:number[];votes:LiveVote[];log:string[];winner?:'GOOD'|'EVIL';reason?:string;arbitraryNight?:number;out:{request?:{user_id:string;target_count:number;allow_self:boolean;prompt:string;options:ReturnType<typeof snvPreset>['options']};resolve?:{id:string;result:string};retry?:string;notices:{user_id:string;result:string}[]}};
 export type SvApproval={result:string;choices:string[];deaths?:string[]};
 const get=(e:SvEngine,id:string)=>{const p=e.players.find(p=>p.id===id);if(!p)throw Error('참가자가 변경되었습니다.');return p;};
 const has=(p:SvPlayer,role:string)=>p.role===role||p.acquired===role;
@@ -112,8 +112,9 @@ export function snvInformationPreview(e:SvEngine,r:SvReview){
  const vortox=snvVortox(e)&&snvKind(r.task.role)==='주민';
  const informational=['예언자','재봉사','시계공','꿈꾸는자','꽃팔이소녀','포고꾼','현자','곡예사'].includes(r.task.role)&&!r.answer.pass;
  const truth=informational?suggestion(e,r.task,r.targets,false):undefined;
- const falseResult=informational?suggestion(e,r.task,r.targets,true):undefined;
- return {status:impaired?'취함·중독 상태':'정상 상태',impaired,vortox,truth,falseResult};
+ const memoryKey=informational?JSON.stringify([r.task.actor,r.task.role,[...r.targets].sort(),truth]):undefined;
+ const falseResult=informational?(memoryKey&&e.falseAnswers?.[memoryKey])||suggestion(e,r.task,r.targets,true):undefined;
+ return {status:impaired?'취함·중독 상태':'정상 상태',impaired,vortox,truth,falseResult,memoryKey};
 }
 function review(e:SvEngine,t:SvTask,targets:string[]=[],answer:SvReview['answer']={},request?:string){
  let choices=0,allowed:string[]=[],hint='능력의 효과와 전달할 정보를 확인해 주세요.';
@@ -147,6 +148,8 @@ export function approveSnv(old:SvEngine,input:SvApproval):SvEngine{
  const e=copy(old),r=e.review;if(!r)throw Error('확인할 판정이 없습니다.');const p=get(e,r.task.actor),role=r.task.role;
  if(input.choices.length!==r.choices||new Set(input.choices).size!==r.choices||input.choices.some(id=>!r.allowed.includes(id)))throw Error('판정 대상을 선택해 주세요.');
  if(!input.result.trim())throw Error('전달 내용을 확인해 주세요.');
+ const preview=snvInformationPreview(e,r);
+ if((preview.impaired||preview.vortox)&&preview.memoryKey&&preview.falseResult!==undefined)e.falseAnswers={...e.falseAnswers,[preview.memoryKey]:preview.falseResult};
  const healthy=works(e,p),target=r.targets[0]?get(e,r.targets[0]):undefined;
  if(role==='이발사'&&!r.request){
   e.done.push(r.task.key);const actor=input.choices[0];if(actor){const task={...r.task,actor,key:`${r.task.key}:swap`};const pre=snvPreset('이발사');e.waiting=task;e.out.request={user_id:actor,target_count:2,allow_self:true,prompt:pre.prompt,options:{...pre.options,engine_key:task.key}};}delete e.review;return e;

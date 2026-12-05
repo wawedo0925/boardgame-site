@@ -57,7 +57,8 @@ export function taskRequest(task:NightTask) {
 export type NightProposal = {result:string;reason:string[];effect:string;victim?:string;successor?:string;requiresChoice?:boolean;canRedirect?:boolean;choices?:LiveMember[];truthResult?:string;falseResult?:string;drunkMemoryKey?:string};
 export function propose(task:NightTask,targets:string[],e:NightEngine,members:LiveMember[],override?:{victim?:string;successor?:string}):NightProposal {
   const proposal=calculateProposal(task,targets,e,members,override);
-  if(members.find(x=>x.user_id===task.user_id)?.actual_role!=='주정뱅이'||proposal.falseResult===undefined)return proposal;
+  const actor=members.find(x=>x.user_id===task.user_id)!;
+  if(!impaired(actor,e,members)||proposal.falseResult===undefined||e.information?.clues[actor.user_id]?.storytellerEdited)return proposal;
   let context=[...targets].sort();
   if(task.role==='초공감자'){
     const all=[...members].sort((a,b)=>a.seat-b.seat),index=all.findIndex(x=>x.user_id===task.user_id);
@@ -69,13 +70,14 @@ export function propose(task:NightTask,targets:string[],e:NightEngine,members:Li
       return '';
     }).sort();
   }else if(task.role==='장의사')context=[e.execution?.user_id??'',String(e.execution?.night??'')];
+  else if(task.role==='첩자')context=[proposal.truthResult??''];
   // Ignore older Empath defaults (1 -> 2) after adopting the zero-first policy.
   const key=JSON.stringify([task.user_id,task.role,task.role==='초공감자'?['zero-first-v1',...context]:context]);
   proposal.drunkMemoryKey=key;
   const saved=e.drunkFalseAnswers?.[key];
   if(saved!==undefined){
     proposal.result=saved;proposal.falseResult=saved;
-    proposal.reason.push('같은 조건에서 저장한 주정뱅이 기본 거짓 답을 유지합니다. 이전 차례의 직접 수정·진실 정보 선택은 기본 답에 덮어쓰지 않습니다.');
+    proposal.reason.push('같은 조건에서 저장한 기본 거짓 답을 유지합니다. 이전 차례의 직접 수정·진실 정보 선택은 기본 답에 덮어쓰지 않습니다.');
     if(saved===proposal.truthResult)proposal.reason.push('주의: 상황 변화로 저장된 기본 답이 현재 정상 답과 같아졌습니다. 일관성을 위해 자동 변경하지 않았으니 필요하면 직접 수정해 주세요.');
   }
   return proposal;
@@ -160,7 +162,7 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
       const valid=members.find(x=>x.user_id!==m.user_id&&roleType(perceived(x))===type);
       const other=members.find(x=>x.user_id!==m.user_id&&x.user_id!==valid?.user_id);
       p.truthResult=valid&&other?format([valid,other],perceived(valid)!):type==='외지인'&&!members.some(x=>roleType(perceived(x))==='외지인')?'외지인은 0명입니다.':undefined;
-      if(clue?.storytellerEdited)return p;
+
       const candidates=setupRoles.filter(x=>x.type===type).sort((a,b)=>Number(b.name===clue?.role)-Number(a.name===clue?.role));
       for(const candidate of candidates){
         const pair=members.filter(x=>x.user_id!==m.user_id&&x.actual_role!==candidate.name&&perceived(x)!==candidate.name).slice(0,2);
@@ -192,6 +194,11 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
     else if(task.role==='요리사')p.result=String((Number(p.result)+1)%Math.max(2,members.length));
     else if(task.role==='점쟁이')p.result=p.result==='악마가 있습니다.'?'악마가 없습니다.':'악마가 있습니다.';
     else if(task.role==='까마귀지기'||task.role==='장의사')p.result=setupRoles.find(x=>x.type==='주민'&&x.name!==p.result)!.name;
+    else if(task.role==='첩자'){
+      const target=members.find(x=>x.user_id!==m.user_id)!;
+      const fake=setupRoles.find(x=>x.name!==target.actual_role)!.name;
+      p.result=p.result.replace(`${name(target.user_id)}: ${target.actual_role}`,`${name(target.user_id)}: ${fake}`);
+    }
     else {p.requiresChoice=true;reason.push('정보가 무효인 상황입니다. 전달할 내용을 수정한 뒤 승인해 주세요.');}
     if(p.truthResult!==undefined)p.falseResult=p.result;
   }
@@ -206,7 +213,7 @@ export function approveEffects(task:NightTask,targets:string[],e:NightEngine,mem
     result:task.role==='첩자'?'마도서 정보를 전달했습니다.':proposal.result,
     effect:proposal.effect,
   }};
-  if(actor.actual_role==='주정뱅이'&&proposal.drunkMemoryKey&&proposal.falseResult!==undefined){
+  if(impaired(actor,e,members)&&proposal.drunkMemoryKey&&proposal.falseResult!==undefined){
     state.drunkFalseAnswers={...state.drunkFalseAnswers,[proposal.drunkMemoryKey]:proposal.falseResult};
   }
   if(task.role==='역할 변경')state.notices=state.notices?.filter(id=>id!==actor.user_id);
