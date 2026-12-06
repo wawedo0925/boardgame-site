@@ -22,12 +22,13 @@ export function randomInformation(members:LiveMember[],random=Math.random): { in
   const information:InformationSetup={roster:rosterKey(members),bluffs:shuffle(bluffOptions(members),random).slice(0,3).map(r=>r.name),clues:{},registrations};
   for(const observer of members.filter(m=>clueTypes[m.shown_role??''])) {
     const type=clueTypes[observer.shown_role!];
-    const correct=shuffle(members.filter(m=>roleType(registeredRole(m,information))===type),random)[0];
+    const pool=members.filter(m=>observer.shown_role!=='세탁부'||m.user_id!==observer.user_id);
+    const correct=shuffle(pool.filter(m=>roleType(registeredRole(m,information))===type&&(observer.shown_role!=='세탁부'||registeredRole(m,information)!=='세탁부')),random)[0];
     if(!correct&&observer.shown_role==='사서'){information.clues[observer.user_id]={role:'',correct:'',decoy:'',none:true};continue;}
     // Drunk information need not match a real role. A missing healthy match is left for validation.
-    const target=correct??shuffle(members,random)[0];
-    const decoy=shuffle(members.filter(m=>m.user_id!==target?.user_id),random)[0];
-    information.clues[observer.user_id]={role:correct?registeredRole(correct,information):setupRoles.find(r=>r.type===type)!.name,correct:target?.user_id??'',decoy:decoy?.user_id??''};
+    const target=correct??shuffle(pool,random)[0];
+    const decoy=shuffle(pool.filter(m=>m.user_id!==target?.user_id),random)[0];
+    information.clues[observer.user_id]={role:correct?registeredRole(correct,information):setupRoles.find(r=>r.type===type&&(observer.shown_role!=='세탁부'||r.name!=='세탁부'))!.name,correct:target?.user_id??'',decoy:decoy?.user_id??''};
   }
   return {information,red_herring:needsHerring(members)?shuffle(members.filter(m=>['주민','외지인'].includes(roleType(m.actual_role??'')??'')),random)[0]?.user_id:undefined};
 }
@@ -40,7 +41,9 @@ export function informationErrors(info:InformationSetup|undefined,herring:string
   for(const [id,role] of Object.entries(info.registrations))if(role&&!members.some(m=>m.user_id===id&&registrationOptions(m).some(r=>r.name===role)))errors.push('은둔자·첩자의 위장 역할을 다시 선택해 주세요.');
   for(const observer of members.filter(m=>clueTypes[m.shown_role??''])) {
     const clue=info.clues[observer.user_id],type=clueTypes[observer.shown_role!],prefix=`${observer.name} (${observer.shown_role})`;
+    if(observer.shown_role==='세탁부'&&observer.actual_role!=='주정뱅이'&&!members.some(x=>x.user_id!==observer.user_id&&roleType(registeredRole(x,info))==='주민'&&registeredRole(x,info)!=='세탁부')){errors.push(`${prefix}: 다른 주민으로 감지되는 참가자가 없습니다. 본인 제외 정보를 만들 수 있도록 역할 배정 또는 첩자의 위장 설정을 조정해 주세요.`);continue;}
     if(!clue){errors.push(`${prefix}: 정보 조합을 정해 주세요.`);continue;}
+    if(observer.shown_role==='세탁부'&&(clue.none||clue.role==='세탁부'||clue.correct===observer.user_id||clue.decoy===observer.user_id))errors.push(`${prefix}: 본인을 제외한 두 사람과 세탁부가 아닌 주민 역할을 선택해 주세요.`);
     if(clue.none){if(observer.shown_role!=='사서'||(observer.actual_role!=='주정뱅이'&&members.some(m=>roleType(registeredRole(m,info))==='외지인')))errors.push(`${prefix}: 외지인 0명 정보를 사용할 수 없습니다.`);continue;}
     const correct=members.find(m=>m.user_id===clue.correct);
     if(!correct||!members.some(m=>m.user_id===clue.decoy)||clue.correct===clue.decoy||roleType(clue.role)!==type)errors.push(`${prefix}: 서로 다른 두 참가자와 ${type} 역할을 선택해 주세요.`);

@@ -1,14 +1,18 @@
 const assert=require('node:assert/strict');const ts=require('typescript');
 require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(require('fs').readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,f);
+const {roleType}=require('../lib/clocktower/setup.ts');
 const {randomAssignments}=require('../lib/clocktower/setup.ts');
-const {randomInformation,informationErrors,rosterKey}=require('../lib/clocktower/information.ts');
+const {randomInformation,informationErrors,rosterKey,registeredRole}=require('../lib/clocktower/information.ts');
 const {beginNight,propose,emptyEngine}=require('../lib/clocktower/night.ts');
 const make=roles=>roles.map((role,i)=>({user_id:String(i),name:`P${i}`,seat:i+1,actual_role:role,shown_role:role,alive:true}));
 let cases=0;
 for(let n=5;n<=15;n++)for(const baron of ['random','include','exclude'])for(let repeat=0;repeat<40;repeat++){
  const members=randomAssignments(Array.from({length:n},(_,i)=>String(i)),baron).map((row,i)=>({...row,name:`P${i}`,seat:i+1,alive:true}));
  const draft=randomInformation(members);
- assert.deepEqual(informationErrors(draft.information,draft.red_herring,members),[],JSON.stringify({members,draft}));cases++;
+ const impossible=members.some(o=>o.actual_role==='세탁부'&&!members.some(x=>x.user_id!==o.user_id&&roleType(registeredRole(x,draft.information))==='주민'&&registeredRole(x,draft.information)!=='세탁부'));
+ const errors=informationErrors(draft.information,draft.red_herring,members);
+ if(impossible)assert.ok(errors.length>0&&errors.every(e=>e.includes('다른 주민으로 감지되는 참가자가 없습니다')),JSON.stringify({members,draft,errors}));
+ else assert.deepEqual(errors,[],JSON.stringify({members,draft}));cases++;
 }
 let members=make(['세탁부','사서','수사관','주정뱅이','은둔자','첩자','임프','초공감자','점쟁이']);members[3].shown_role='군인';
 let draft=randomInformation(members);draft.information.registrations={'4':'독살범','5':'시장'};

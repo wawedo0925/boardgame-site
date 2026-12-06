@@ -72,7 +72,7 @@ export function propose(task:NightTask,targets:string[],e:NightEngine,members:Li
   }else if(task.role==='장의사')context=[e.execution?.user_id??'',String(e.execution?.night??'')];
   else if(task.role==='첩자')context=[proposal.truthResult??''];
   // Ignore older Empath defaults (1 -> 2) after adopting the zero-first policy.
-  const key=JSON.stringify([task.user_id,task.role,task.role==='초공감자'?['zero-first-v1',...context]:context]);
+  const key=JSON.stringify([task.user_id,task.role,task.role==='초공감자'?['zero-first-v1',...context]:task.role==='세탁부'?['other-players-v1',...context]:context]);
   proposal.drunkMemoryKey=key;
   const saved=e.drunkFalseAnswers?.[key];
   if(saved!==undefined){
@@ -142,16 +142,19 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
     if(all.some(x=>['은둔자','첩자'].includes(x.actual_role??'')&&!impaired(x,e,members)))reason.push('은둔자·첩자 위장에 따라 쌍 수를 수정할 수 있습니다.');
   }else if(['세탁부','사서','수사관'].includes(task.role)){
     const type=task.role==='세탁부'?'주민':task.role==='사서'?'외지인':'하수인';
-    const clue=e.information?.clues[m.user_id];
-    const actual=members.find(x=>roleType(perceived(x))===type);
+    const stored=e.information?.clues[m.user_id];
+    const clue=task.role==='세탁부'&&stored&&(stored.none||stored.role==='세탁부'||stored.correct===m.user_id||stored.decoy===m.user_id)?undefined:stored;
+    const pool=members.filter(x=>task.role!=='세탁부'||x.user_id!==m.user_id);
+    if(stored&&!clue)reason.push('이전 세탁부 정보에 본인 또는 세탁부 역할이 포함되어 다른 두 사람의 정보로 다시 제안합니다.');
+    const actual=pool.find(x=>roleType(perceived(x))===type&&(task.role!=='세탁부'||perceived(x)!=='세탁부'));
     if(clue){
       p.result=clue.none?'외지인은 0명입니다.':`${[clue.correct,clue.decoy].sort((a,b)=>(members.find(x=>x.user_id===a)?.seat??0)-(members.find(x=>x.user_id===b)?.seat??0)).map(name).join(' 또는 ')} 중 한 명은 ${clue.role}입니다.`;
       reason.push('게임 시작 전 저장한 정보 조합입니다.');
       const correct=members.find(x=>x.user_id===clue.correct);
       if(!disabled&&(clue.none?members.some(x=>roleType(perceived(x))==='외지인'):!correct||perceived(correct)!==clue.role)){p.requiresChoice=true;reason.push('현재 중독·취함 또는 위장 상태가 준비할 때와 달라졌습니다. 전달할 정보를 수정·확인해 주세요.');}
     }
-    else if(!actual)p.result='외지인은 0명입니다.';
-    else {const decoy=members.find(x=>x.user_id!==actual.user_id&&x.user_id!==m.user_id)??members.find(x=>x.user_id!==actual.user_id)!;const pair=[actual,decoy].sort((a,b)=>a.seat-b.seat);p.result=`${pair.map(x=>name(x.user_id)).join(' 또는 ')} 중 한 명은 ${actual.actual_role}입니다.`;}
+    else if(!actual){p.result=type==='외지인'?'외지인은 0명입니다.':'';if(type!=='외지인'){p.requiresChoice=true;reason.push('조건에 맞는 정답 대상이 없어 이야기꾼의 정보 확인이 필요합니다.');}}
+    else {const decoy=pool.find(x=>x.user_id!==actual.user_id&&x.user_id!==m.user_id)??pool.find(x=>x.user_id!==actual.user_id)!;const pair=[actual,decoy].sort((a,b)=>a.seat-b.seat);p.result=`${pair.map(x=>name(x.user_id)).join(' 또는 ')} 중 한 명은 ${perceived(actual)}입니다.`;}
     reason.push('제시할 두 사람과 역할의 기본 제안입니다. 원하는 조합이나 위장 감지를 반영해 수정할 수 있습니다.');
     if(disabled){
       if(clue?.storytellerEdited){
@@ -159,11 +162,11 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
       }
       const format=(pair:LiveMember[],role:string)=>`${[...pair].sort((a,b)=>a.seat-b.seat).map(x=>name(x.user_id)).join(' 또는 ')} 중 한 명은 ${role}입니다.`;
       // A saved Drunk clue may itself be false: recompute a valid reference clue.
-      const valid=members.find(x=>x.user_id!==m.user_id&&roleType(perceived(x))===type);
+      const valid=members.find(x=>x.user_id!==m.user_id&&roleType(perceived(x))===type&&(task.role!=='세탁부'||perceived(x)!=='세탁부'));
       const other=members.find(x=>x.user_id!==m.user_id&&x.user_id!==valid?.user_id);
       p.truthResult=valid&&other?format([valid,other],perceived(valid)!):type==='외지인'&&!members.some(x=>roleType(perceived(x))==='외지인')?'외지인은 0명입니다.':undefined;
 
-      const candidates=setupRoles.filter(x=>x.type===type).sort((a,b)=>Number(b.name===clue?.role)-Number(a.name===clue?.role));
+      const candidates=setupRoles.filter(x=>x.type===type&&(task.role!=='세탁부'||x.name!=='세탁부')).sort((a,b)=>Number(b.name===clue?.role)-Number(a.name===clue?.role));
       for(const candidate of candidates){
         const pair=members.filter(x=>x.user_id!==m.user_id&&x.actual_role!==candidate.name&&perceived(x)!==candidate.name).slice(0,2);
         if(pair.length===2){p.falseResult=format(pair,candidate.name);break;}
