@@ -1,4 +1,5 @@
 "use client";
+import { useClocktowerConfirm } from './ClocktowerConfirm';
 import { needsHerring } from '@/lib/clocktower/information';
 import { useEffect, useRef, useState } from 'react';
 import { approveEffects, beginNight, emptyEngine, evil, impaired, nextTask, propose, taskRequest, type NightEngine, type NightTask } from '@/lib/clocktower/night';
@@ -15,6 +16,8 @@ type Run=(action:string,data?:Record<string,unknown>)=>Promise<boolean>;
 const button='rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opacity-40';
 const field='mt-2 w-full rounded-xl border border-white/15 bg-zinc-900 p-3 text-white';
 export default function ClocktowerNightFlow({state,run,busy,allowPopup,error}:{state:LiveState;run:Run;busy:boolean;allowPopup:boolean;error:string}) {
+ const confirm=useClocktowerConfirm();
+
   const room=state.room!;const members=state.members??[];
   const engine:NightEngine={...emptyEngine(),...state.engine};
   const version=state.engine_version??0;
@@ -61,14 +64,14 @@ export default function ClocktowerNightFlow({state,run,busy,allowPopup,error}:{s
       {playback==='waiting'&&engine.finished&&<ClocktowerPhaseBar><button disabled={busy} className={button} onClick={()=>void controlNight()}>밤 능력 진행 시작</button></ClocktowerPhaseBar>}
       {engine.night===room.night&&<ClocktowerNightTimeline engine={engine} members={members} current={current}/>}
       <div className="flex flex-wrap gap-2">{!engine.finished||engine.night!==room.night?<button disabled={busy} className={button} onClick={()=>void controlNight()}>{playback==='waiting'?'밤 능력 진행 시작':playback==='paused'?'밤 능력 진행 재개':'자동 진행 일시정지'}</button>:null}<button disabled={busy} className={button} onClick={()=>{attempted.current='';setPaused(false);}}>최신 상태로 다시 진행</button></div>
-      {!!unread.length&&<details className="rounded-xl border border-white/15 p-3"><summary className="cursor-pointer text-sm">결과 확인 대기 {unread.length}건</summary><div className="mt-3 space-y-3">{unread.map(q=><div key={q.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{members.find(m=>m.user_id===q.user_id)?.name??'참가자'} · {q.prompt}</span><button disabled={busy} className={button} onClick={()=>{if(confirm('멤버가 현장에서 결과를 확인했나요?'))void run('ack_offline',{request_id:q.id});}}>현장에서 확인 완료</button></div>)}</div></details>}
+      {!!unread.length&&<details className="rounded-xl border border-white/15 p-3"><summary className="cursor-pointer text-sm">결과 확인 대기 {unread.length}건</summary><div className="mt-3 space-y-3">{unread.map(q=><div key={q.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{members.find(m=>m.user_id===q.user_id)?.name??'참가자'} · {q.prompt}</span><button disabled={busy} className={button} onClick={async ()=>{if(await confirm('멤버가 현장에서 결과를 확인했나요?'))void run('ack_offline',{request_id:q.id});}}>현장에서 확인 완료</button></div>)}</div></details>}
       {paused&&<p className="text-amber-200">자동 요청을 일시정지했습니다.</p>}
       {engine.night!==room.night?<p>밤 능력 시작 대기 · 준비되면 시작 버튼을 눌러 주세요.</p>:engine.finished?<p className="text-emerald-300">밤 시트 완료 · 낮 시작 버튼으로 사망을 공개하세요.</p>:<>
         <p className="font-bold">{engine.cursor+1} / {engine.tasks.length} · {task?.role} · {members.find(m=>m.user_id===task?.user_id)?.name}</p>
         {current?.status==='OPEN'&&<p>멤버가 대상을 선택하고 있습니다.</p>}
         {task&&current?.status==='SUBMITTED'&&<ProposalReview key={`${current.id}:${version}`} task={task} request={current} engine={engine} members={members} busy={busy} allowPopup={allowPopup} error={error} approve={(result,proposal)=>{const effects=approveEffects(task,current.targets,engine,members,{...proposal,result});return run('engine_approve',{version,request_id:current.id,result,...effects});}}/>}
-        {current?.status==='RESOLVED'&&!current.acknowledged&&<><p className="text-violet-200">결과 전달 완료 · 다음 차례로 진행합니다.</p><button disabled={busy} className={button} onClick={()=>{if(confirm('멤버가 현장에서 결과를 확인했나요?'))void run('ack_offline',{request_id:current.id});}}>현장에서 확인 완료</button></>}
-        {current&&['OPEN','SUBMITTED'].includes(current.status)&&<button disabled={busy} className={button} onClick={()=>{if(confirm('이 차례를 건너뛰나요? 능력 효과는 적용하지 않습니다.'))void run('cancel',{request_id:current.id});}}>예외 처리 · 이 차례 건너뛰기</button>}
+        {current?.status==='RESOLVED'&&!current.acknowledged&&<><p className="text-violet-200">결과 전달 완료 · 다음 차례로 진행합니다.</p><button disabled={busy} className={button} onClick={async ()=>{if(await confirm('멤버가 현장에서 결과를 확인했나요?'))void run('ack_offline',{request_id:current.id});}}>현장에서 확인 완료</button></>}
+        {current&&['OPEN','SUBMITTED'].includes(current.status)&&<button disabled={busy} className={button} onClick={async ()=>{if(await confirm('이 차례를 건너뛰나요? 능력 효과는 적용하지 않습니다.'))void run('cancel',{request_id:current.id});}}>예외 처리 · 이 차례 건너뛰기</button>}
       </>}
     </>}
   </section>;

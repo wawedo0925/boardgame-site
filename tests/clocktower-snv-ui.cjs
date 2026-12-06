@@ -5,7 +5,7 @@ let values=[],cursor=0,calls=[];
 const react={useState:initial=>{const i=cursor++;if(!(i in values))values[i]=typeof initial==='function'?initial():initial;return [values[i],v=>values[i]=typeof v==='function'?v(values[i]):v];},useEffect:()=>{}};
 react.useRef=initial=>{const [value]=react.useState({current:initial});return value;};
 const mod={exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/events/ClocktowerSnvHost.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{module:mod,exports:mod.exports,require:n=>n==='react'?react:n.startsWith('./Clocktower')?{default:n}:n.startsWith('@/lib/')?require('../'+n.slice(2)+'.ts'):require(n),confirm:()=>true,structuredClone});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/events/ClocktowerSnvHost.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{module:mod,exports:mod.exports,require:n=>n==='./ClocktowerConfirm'?{useClocktowerConfirm:()=>async()=>true}:n==='react'?react:n.startsWith('./Clocktower')?{default:n}:n.startsWith('@/lib/')?require('../'+n.slice(2)+'.ts'):require(n),confirm:()=>true,structuredClone});
 function nodes(x){if(!x||typeof x!=='object')return [];if(Array.isArray(x))return x.flatMap(nodes);return [x,...nodes(x.props?.children)];}
 function text(x){if(typeof x==='string'||typeof x==='number')return String(x);if(Array.isArray(x))return x.map(text).join('');return x?.props?text(x.props.children):'';}
 function button(tree,label){return nodes(tree).find(n=>n.type==='button'&&text(n)===label);}

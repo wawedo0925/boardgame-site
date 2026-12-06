@@ -35,7 +35,7 @@ console.log('PASS TB transfers, Baron ownership, Drunk display collisions and in
 const vm=require('vm');let values=[],cursor=0;
 const react={useEffect:()=>{},useState:initial=>{const i=cursor++;if(!(i in values))values[i]=typeof initial==='function'?initial():initial;return [values[i],v=>values[i]=typeof v==='function'?v(values[i]):v];}};
 const ui={exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/events/ClocktowerRoleSetup.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module:ui,exports:ui.exports,require:n=>n==='react'?react:n==='./ClocktowerPopup'?{default:'popup'}:n==='./ClocktowerSeating'?{ClocktowerName:'name'}:n.startsWith('@/lib/')?require('../'+n.slice(2)+'.ts'):require(n)});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/events/ClocktowerRoleSetup.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module:ui,exports:ui.exports,require:n=>n==='./ClocktowerConfirm'?{useClocktowerConfirm:()=>async()=>true}:n==='react'?react:n==='./ClocktowerPopup'?{default:'popup'}:n==='./ClocktowerSeating'?{ClocktowerName:'name'}:n.startsWith('@/lib/')?require('../'+n.slice(2)+'.ts'):require(n)});
 const nodes=x=>!x||typeof x!=='object'?[]:Array.isArray(x)?x.flatMap(nodes):[x,...nodes(x.props?.children)];
 const text=x=>typeof x==='string'?x:Array.isArray(x)?x.map(text).join(''):x?.props?text(x.props.children):'';
 const uiMembers=['요리사','군인','시장','독살범','임프'].map((role,i)=>({user_id:String(i),name:['우영','아라','병준','민수','종서'][i],seat:i+1,alive:true,actual_role:role,shown_role:role}));

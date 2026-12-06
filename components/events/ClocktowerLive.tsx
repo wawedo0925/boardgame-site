@@ -1,4 +1,5 @@
 "use client";
+import { useClocktowerConfirm, ClocktowerConfirmProvider } from './ClocktowerConfirm';
 import { tbAssignedRoleLabel } from '@/lib/clocktower/role-assignment';
 import ClocktowerWorldRoomActions from '@/components/clocktower/ClocktowerWorldRoomActions';
 import ClocktowerCompositionGuide from '@/components/clocktower/ClocktowerCompositionGuide';
@@ -40,7 +41,9 @@ const subtle = 'rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opa
 const roles = CLOCKTOWER_CHARACTERS['점철되는 혼란'].filter(c => c.type !== '이야기꾼');
 type Run = (action: string, data?: Record<string, unknown>) => Promise<boolean>;
 
-export default function ClocktowerLive({ eventId, expectedRoomId, world=false }: { eventId: string; expectedRoomId?: string; world?:boolean }) {
+function ClocktowerLiveContent({ eventId, expectedRoomId, world=false }: { eventId: string; expectedRoomId?: string; world?:boolean }) {
+ const confirm=useClocktowerConfirm();
+
   const supabase = useMemo(() => createClient(), []);
   const [state, setState] = useState<LiveState | null>(null);
   const [error, setError] = useState('');
@@ -97,7 +100,7 @@ export default function ClocktowerLive({ eventId, expectedRoomId, world=false }:
     </div> : <>
       <div className="mb-6 rounded-2xl border border-violet-400/30 bg-violet-400/5 p-5"><h2 className="text-xl font-bold text-violet-200">{flowLabel(state)}</h2><p className="mt-2 text-sm text-zinc-400">{state.is_host ? '이야기꾼 화면 · 역할과 메모는 본인만 볼 수 있습니다.' : '참가자 화면 · 요청이 오면 선택하고 결과를 확인해 주세요.'}</p></div>
       {room.phase==='ENDED'&&room.end_reason&&<p className="my-4 text-xl text-amber-200">{room.end_reason}</p>}
-      {room.phase==='SETUP'&&state.is_host&&!room.roles_released&&<label className="mb-5 block text-sm">시나리오<select className={`${field} mt-2`} disabled={busy} value={room.script??'TB'} onChange={e=>{if(confirm('시나리오를 바꾸면 배정한 역할과 준비 정보가 초기화됩니다. 변경할까요?'))void run('script_set',{script:e.target.value});}}><option value="TB">점철되는 혼란</option><option value="BMR">피로 물든 달</option><option value="SNV">화단에 꽃피운 이단</option></select></label>}
+      {room.phase==='SETUP'&&state.is_host&&!room.roles_released&&<label className="mb-5 block text-sm">시나리오<select className={`${field} mt-2`} disabled={busy} value={room.script??'TB'} onChange={async e=>{const script=e.target.value;if(await confirm('시나리오를 바꾸면 배정한 역할과 준비 정보가 초기화됩니다. 변경할까요?'))void run('script_set',{script});}}><option value="TB">점철되는 혼란</option><option value="BMR">피로 물든 달</option><option value="SNV">화단에 꽃피운 이단</option></select></label>}
       {room.phase==='DAY'&&<ClocktowerVoting allowPopup={allowPopup&&!moonPopup&&!state.snv?.engine?.review} state={state} run={run} busy={busy} error={error}/>}
       {['SETUP','DAY'].includes(room.phase)&&<section className="my-5 rounded-2xl border border-white/15 p-4"><h2 className="text-xl font-bold">공개 행동</h2>
         {room.script==='SNV'?<ClocktowerSnvDay state={state} busy={busy} run={run}/>:room.script==='BMR'?<>
@@ -116,6 +119,8 @@ export default function ClocktowerLive({ eventId, expectedRoomId, world=false }:
 }
 
 function Host({ state, run, busy, allowPopup, error }: { state: LiveState; run: Run; busy: boolean; allowPopup:boolean; error:string }) {
+ const confirm=useClocktowerConfirm();
+
   const room = state.room!;
   const members = state.members ?? [];
   const requests = state.requests ?? [];
@@ -128,13 +133,13 @@ function Host({ state, run, busy, allowPopup, error }: { state: LiveState; run: 
   const [edit, setEdit] = useState<LiveMember | null>(null);
   const pending = requests.filter(q => q.status === 'OPEN' || q.status === 'SUBMITTED' || (q.status === 'RESOLVED' && !q.acknowledged));
   return <div className="space-y-6">
-    <section className="space-y-3 rounded-3xl border border-violet-400/30 bg-violet-400/5 p-5"><h2 className="text-xl font-bold">이야기꾼 진행</h2><p className="text-sm leading-7 text-zinc-300">밤 시트 순서로 요청하고 이야기꾼이 확인·수정·전달한 뒤 효과를 반영합니다.</p><div className="flex flex-wrap gap-3">{room.phase === 'ENDED' ? <button disabled={busy} className={button} onClick={() => { if (confirm('새 게임을 준비할까요? 이전 게임은 보관되고 화면은 새 게임으로 전환됩니다.')) void run('create'); }}>새 게임 준비</button> : <>
+    <section className="space-y-3 rounded-3xl border border-violet-400/30 bg-violet-400/5 p-5"><h2 className="text-xl font-bold">이야기꾼 진행</h2><p className="text-sm leading-7 text-zinc-300">밤 시트 순서로 요청하고 이야기꾼이 확인·수정·전달한 뒤 효과를 반영합니다.</p><div className="flex flex-wrap gap-3">{room.phase === 'ENDED' ? <button disabled={busy} className={button} onClick={async () => { if (await confirm('새 게임을 준비할까요? 이전 게임은 보관되고 화면은 새 게임으로 전환됩니다.')) void run('create'); }}>새 게임 준비</button> : <>
 {(room.phase!=='NIGHT'||state.engine?.night===room.night&&state.engine?.nightPlayback?.status!=='paused')&&<ClocktowerNextPhase state={state} busy={busy} error={error} disabled={busy || layoutEditing || rolesEditing || informationEditing || (room.phase==='SETUP' && (invalidSetup||invalidInformation||(room.roles_released&&members.some(m=>!m.role_confirmed)))) || (room.phase==='NIGHT'&&((state.mission_progress??[]).some(m=>m.completed<m.total)||pending.length>0||state.engine?.night!==room.night||!state.engine?.finished)) || (state.votes??[]).some(v=>v.status==='WAITING'||v.status==='RUNNING')} onConfirm={()=>run('flow_next',{revision:room.flow_revision??0})}>{room.phase==='DAY'&&room.day_stage==='NOMINATIONS'&&<p className="font-bold">처형 후보: {members.find(m=>m.user_id===bmrExecutionCandidate((state.votes??[]).filter(v=>v.day===room.night)))?.name??'없음'}</p>}</ClocktowerNextPhase>}
       <ClocktowerEndGame state={state} busy={busy} error={error} run={run} disabled={(state.votes??[]).some(v=>['WAITING','RUNNING'].includes(v.status))}/>
     </>}</div></section>
     <ClocktowerReadiness state={state} busy={busy} editing={[...(layoutEditing?['자리 배치 편집을 저장하거나 취소해 주세요.']:[]),...(rolesEditing?['역할 배정 초안을 저장하거나 취소해 주세요.']:[]),...(informationEditing?['비밀 정보 초안을 저장하거나 취소해 주세요.']:[])]}/>
     {room.phase==='ENDED'&&<p className="rounded-xl bg-violet-400/10 p-4 text-sm">{room.result_round_id?'캐릭터·승리 진영과 플레이 이력이 자동 저장되었습니다. 일정에서 다시 저장할 필요가 없습니다.':room.winner?'이 게임은 자동 저장 적용 전 기록입니다. 일정 상세에서 결과를 저장해 주세요.':'승리 진영 없이 종료했습니다. 결과를 기록하려면 일정 상세에서 승리 진영을 선택해 주세요.'}</p>}
-    {room.phase==='SETUP'&&room.roles_released&&<section className="rounded-2xl border border-violet-400/30 p-4"><h3>역할 확인 {members.filter(m=>m.role_confirmed).length}/{members.length}</h3>{members.map(m=><p key={m.user_id}>{m.name} · {m.role_confirmed?'확인 완료':'확인 대기'}</p>)}<button disabled={busy} className={subtle} onClick={()=>{if(confirm('준비로 돌아가면 역할 확인을 다시 받습니다.'))void run('roles_reset');}}>준비로 돌아가기</button></section>}
+    {room.phase==='SETUP'&&room.roles_released&&<section className="rounded-2xl border border-violet-400/30 p-4"><h3>역할 확인 {members.filter(m=>m.role_confirmed).length}/{members.length}</h3>{members.map(m=><p key={m.user_id}>{m.name} · {m.role_confirmed?'확인 완료':'확인 대기'}</p>)}<button disabled={busy} className={subtle} onClick={async ()=>{if(await confirm('준비로 돌아가면 역할 확인을 다시 받습니다.'))void run('roles_reset');}}>준비로 돌아가기</button></section>}
     {room.phase === 'SETUP' && !room.roles_released && <p className="text-sm text-amber-200">역할 미배정 {unassigned}명 · 역할 구성과 비밀 정보를 저장한 뒤 첫날 밤을 시작하세요.</p>}
 
     {room.phase === 'SETUP' && !room.roles_released && <ClocktowerRoleSetup key={members.map(m=>m.user_id).sort().join(',')} members={members} busy={busy || layoutEditing} onEditingChange={setRolesEditing} save={(rows,expected)=>run('save_roles',{rows,expected})} />}
@@ -172,4 +177,8 @@ function Player({ state, run, busy, allowPopup, error }: { state: LiveState; run
     <ClocktowerPlayerActivity state={state} run={run} busy={busy} allowPopup={allowPopup} error={error} />
     <details className="rounded-2xl border border-white/10 p-5"><summary>자리·참가자 보기</summary><ul className="mt-3 space-y-2">{members.map(m=><li key={m.user_id}>{m.seat}. {m.name} · {m.alive?'생존':'사망'}</li>)}</ul></details>
   </div>;
+}
+
+export default function ClocktowerLive(props: { eventId: string; expectedRoomId?: string; world?: boolean }) {
+ return <ClocktowerConfirmProvider key={`${props.eventId}:${props.expectedRoomId??""}`}><ClocktowerLiveContent {...props}/></ClocktowerConfirmProvider>;
 }

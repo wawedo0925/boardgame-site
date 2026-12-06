@@ -1,4 +1,5 @@
 'use client';
+import { useClocktowerConfirm } from './ClocktowerConfirm';
 import ClocktowerPhaseBar from './ClocktowerPhaseBar';
 import { ClocktowerNextPhase, nightHelp } from './ClocktowerHostControls';
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +17,8 @@ const button='rounded-xl bg-violet-400 px-4 py-3 font-bold text-zinc-950 disable
 const field='w-full rounded-xl border border-white/20 bg-zinc-900 p-3 text-white';
 
 export default function ClocktowerBmrAutomatic({state,busy,error,run,allowPopup}:Props){
+ const confirm=useClocktowerConfirm();
+
  const room=state.room!,engine=state.bmr?.auto;
  const playback=bmrNightPlayback(engine,room.night);
  const [localError,setLocalError]=useState(''),[paused,setPaused]=useState(false);
@@ -65,11 +68,11 @@ export default function ClocktowerBmrAutomatic({state,busy,error,run,allowPopup}
    {!engine?.finished&&playback!=='running'?<ClocktowerPhaseBar><button className={button} disabled={busy||!!engine?.review} onClick={()=>void controlNight('running')}>{playback==='waiting'?'밤 능력 진행 시작':'밤 능력 진행 재개'}</button></ClocktowerPhaseBar>:<ClocktowerNextPhase state={state} busy={busy} error={error||localError} disabled={pending||!engine?.finished||!!engine?.pending||!!engine?.review} onConfirm={()=>dispatch({type:'dawn'})}/>}
 
    {engine&&<ClocktowerTaskList night={engine.night} items={engine.tasks.map((t,i)=>({key:t.key,role:t.role,actor:engine.players.find(p=>p.id===t.actor)?.name??'참가자',active:i===engine.cursor&&!engine.finished,status:i<engine.cursor||engine.finished?'처리 완료 또는 조건 없음':i>engine.cursor?'진행 전':engine.review?'이야기꾼 검토 중':engine.pending?'이야기꾼 선택 대기':request?.status==='OPEN'?'멤버 선택 중':'요청 준비 중'}))}/>}
-   {engine&&!engine.finished&&playback!=='waiting'&&<button disabled={busy||!!engine.review} className="rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opacity-40" onClick={()=>{if(confirm('이 차례를 건너뛸까요? 능력 효과는 적용하지 않습니다.'))void dispatch({type:'skip'});}}>예외 처리 · 이 차례 건너뛰기</button>}
+   {engine&&!engine.finished&&playback!=='waiting'&&<button disabled={busy||!!engine.review} className="rounded-xl border border-white/20 px-4 py-3 text-sm disabled:opacity-40" onClick={async ()=>{if(await confirm('이 차례를 건너뛸까요? 능력 효과는 적용하지 않습니다.'))void dispatch({type:'skip'});}}>예외 처리 · 이 차례 건너뛰기</button>}
    <ClocktowerReadiness state={state} busy={busy}/>
   </>}
   {room.phase==='DAY'&&engine&&<>
-   {engine.players.filter(p=>p.role==='땜장이'&&p.life!=='DEAD').map(p=><button key={p.id} className={button} disabled={busy||voting} onClick={()=>{if(confirm(`${p.name}의 땜장이 능력으로 사망을 시도할까요?`))void dispatch({type:'tinker',target:p.id});}}>땜장이 · 사망 판정</button>)}
+   {engine.players.filter(p=>p.role==='땜장이'&&p.life!=='DEAD').map(p=><button key={p.id} className={button} disabled={busy||voting} onClick={async ()=>{if(await confirm(`${p.name}의 땜장이 능력으로 사망을 시도할까요?`))void dispatch({type:'tinker',target:p.id});}}>땜장이 · 사망 판정</button>)}
    <ClocktowerNextPhase state={state} busy={busy} error={error||localError} disabled={voting||!!engine.pending||!!engine.review||!!engine.executionPending&&(state.moon_choices??[]).some(c=>c.status==='OPEN')} label={engine.executionPending?'다음 밤 시작':undefined} onConfirm={()=>engine.executionPending?dispatch({type:'moon_night'}):room.day_stage==='PRIVATE'?run('flow_next',{revision:room.flow_revision??0}):dispatch({type:'execution',target:candidate})}>{room.day_stage==='NOMINATIONS'&&!engine.executionPending&&<p className="font-bold">처형 후보: {state.members?.find(m=>m.user_id===candidate)?.name??'없음'}</p>}</ClocktowerNextPhase>
 
   </>}

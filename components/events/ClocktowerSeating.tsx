@@ -1,4 +1,5 @@
 "use client";
+import { useClocktowerConfirm } from './ClocktowerConfirm';
 
 import { useEffect, useRef, useState } from 'react';
 import ClocktowerPopup from './ClocktowerPopup';
@@ -39,6 +40,8 @@ export default function ClocktowerSeating({ vote, onRecordVote, roomId, members,
   onEditingChange?: (editing: boolean) => void;
   save?: (layout: SeatLayout, revision: number) => Promise<boolean>;
 }) {
+ const confirm=useClocktowerConfirm();
+
   const {notes: memberNotes, update: updateMemberNote, error: noteError} = useClocktowerMemberNotes(storyteller ? undefined : roomId, myId);
   const [nominee,setNominee]=useState<LiveMember|null>(null);
   const [view,setView]=useState<'map'|'list'>('map');
@@ -202,7 +205,7 @@ export default function ClocktowerSeating({ vote, onRecordVote, roomId, members,
       <label className="block text-sm font-semibold">예상 역할<input maxLength={60} value={memberNotes[nominee.user_id]?.role??''} onChange={e=>updateMemberNote(nominee.user_id,{role:e.target.value,memo:memberNotes[nominee.user_id]?.memo??''})} placeholder="예: 점쟁이, 수사관 또는 임프?" className="mt-2 w-full rounded-xl border border-white/20 bg-zinc-900 p-3 text-base"/></label>
       <label className="mt-4 block text-sm font-semibold">추가 메모<textarea maxLength={10000} value={memberNotes[nominee.user_id]?.memo??''} onChange={e=>updateMemberNote(nominee.user_id,{role:memberNotes[nominee.user_id]?.role??'',memo:e.target.value})} placeholder="이 사람이 말한 정보, 의심되는 점 등을 적어 보세요." className="mt-2 min-h-40 w-full rounded-xl border border-white/20 bg-zinc-900 p-3 text-base"/></label>
       <p role={noteError?'alert':'status'} className={`mt-2 text-sm ${noteError?'text-amber-300':'text-zinc-400'}`}>{noteError||'자동 저장됨'}</p>
-      <div className="mt-5 flex flex-wrap gap-3"><button className={control} onClick={()=>setNominee(null)}>닫기</button><button disabled={busy||!onNominate||nominated.includes(nominee.user_id)} className={control} onClick={async()=>{if(onNominate&&confirm(`${nominee.name}님을 지목할까요?`)&&await onNominate(nominee.user_id))setNominee(null);}}>지목하기</button></div>
+      <div className="mt-5 flex flex-wrap gap-3"><button className={control} onClick={()=>setNominee(null)}>닫기</button><button disabled={busy||!onNominate||nominated.includes(nominee.user_id)} className={control} onClick={async()=>{if(onNominate&&await confirm(`${nominee.name}님을 지목할까요?`)&&await onNominate(nominee.user_id))setNominee(null);}}>지목하기</button></div>
       <p className="mt-3 text-xs leading-6 text-zinc-400">지목은 전체 토론·지목 단계에서만 가능합니다. 다른 지목·투표가 진행 중이거나 오늘 지목권을 사용했거나 사망한 경우에는 할 수 없습니다. 이미 지목받은 사람도 다시 지목할 수 없습니다.</p>
     </ClocktowerPopup>}
   </section>;
