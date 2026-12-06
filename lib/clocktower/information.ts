@@ -20,16 +20,36 @@ export function randomInformation(members:LiveMember[],random=Math.random): { in
     if(minion)registrations[minion.user_id]='';
   }
   const information:InformationSetup={roster:rosterKey(members),bluffs:shuffle(bluffOptions(members),random).slice(0,3).map(r=>r.name),clues:{},registrations};
-  for(const observer of members.filter(m=>clueTypes[m.shown_role??''])) {
+  const observers=members.filter(m=>clueTypes[m.shown_role??'']);
+  const choices=observers.map(observer=>{
     const type=clueTypes[observer.shown_role!];
     const pool=members.filter(m=>observer.shown_role!=='세탁부'||m.user_id!==observer.user_id);
-    const correct=shuffle(pool.filter(m=>roleType(registeredRole(m,information))===type&&(observer.shown_role!=='세탁부'||registeredRole(m,information)!=='세탁부')),random)[0];
-    if(!correct&&observer.shown_role==='사서'){information.clues[observer.user_id]={role:'',correct:'',decoy:'',none:true};continue;}
-    // Drunk information need not match a real role. A missing healthy match is left for validation.
-    const target=correct??shuffle(pool,random)[0];
-    const decoy=shuffle(pool.filter(m=>m.user_id!==target?.user_id),random)[0];
-    information.clues[observer.user_id]={role:correct?registeredRole(correct,information):setupRoles.find(r=>r.type===type&&(observer.shown_role!=='세탁부'||r.name!=='세탁부'))!.name,correct:target?.user_id??'',decoy:decoy?.user_id??''};
+    const correct=pool.filter(m=>roleType(registeredRole(m,information))===type&&(observer.shown_role!=='세탁부'||registeredRole(m,information)!=='세탁부'));
+    if(!correct.length&&observer.shown_role==='사서')return [{mask:0,clue:{role:'',correct:'',decoy:'',none:true} as InitialClue}];
+    const candidates: {mask:number;clue:InitialClue}[]=[];
+    for(const target of shuffle(correct.length?correct:pool,random))for(const decoy of shuffle(pool.filter(m=>m.user_id!==target.user_id),random)){
+      const mask=(1<<members.indexOf(target))|(1<<members.indexOf(decoy));
+      if(candidates.some(c=>c.mask===mask))continue;
+      candidates.push({mask,clue:{role:correct.length?registeredRole(target,information):setupRoles.find(r=>r.type===type&&(observer.shown_role!=='세탁부'||r.name!=='세탁부'))!.name,correct:target.user_id,decoy:decoy.user_id}});
+    }
+    return shuffle(candidates,random);
+  });
+  // Search all three clues together: a greedy decoy can consume a later role's only match.
+  const count=(mask:number)=>{let n=0;for(;mask;mask&=mask-1)n++;return n;};
+  type Allocation={cost:number;clues:InitialClue[]};
+  const memo=new Map<string,Allocation>();
+  function allocate(index:number,used:number):Allocation{
+    if(index===choices.length)return {cost:0,clues:[]};
+    const key=index+':'+used,cached=memo.get(key);if(cached)return cached;
+    let best:Allocation={cost:Infinity,clues:[]};
+    for(const option of choices[index]){
+      const rest=allocate(index+1,used|option.mask),cost=count(used&option.mask)+rest.cost;
+      if(cost<best.cost)best={cost,clues:[option.clue,...rest.clues]};
+      if(best.cost===0)break;
+    }
+    memo.set(key,best);return best;
   }
+  allocate(0,0).clues.forEach((clue,i)=>{information.clues[observers[i].user_id]=clue;});
   return {information,red_herring:needsHerring(members)?shuffle(members.filter(m=>['주민','외지인'].includes(roleType(m.actual_role??'')??'')),random)[0]?.user_id:undefined};
 }
 export function informationErrors(info:InformationSetup|undefined,herring:string|undefined,members:LiveMember[]) {

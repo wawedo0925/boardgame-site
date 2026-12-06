@@ -25,7 +25,7 @@ export default function ClocktowerInformationSetup({members,engine,busy,save,onE
   const roleLabel=(role:string)=>`${members.filter(member=>member.actual_role===role).map(member=>member.name).join(', ')||'미배정'}(${role})`;
   return <section className="space-y-4 rounded-3xl border border-violet-400/30 p-5">
     <h2 className="text-xl font-bold">시작 전 비밀 정보 설정</h2>
-    <p className="text-sm leading-6 text-zinc-400">이야기꾼 전용입니다. 무작위 초안을 만든 뒤 원하는 항목을 수정하고 저장하세요. 실제 전달은 밤 시트의 해당 차례에서 다시 확인합니다.</p>
+    <p className="text-sm leading-6 text-zinc-400">이야기꾼 전용입니다. 무작위 초안을 만든 뒤 원하는 항목을 수정하고 저장하세요. 세탁부·사서·수사관의 대상은 가능한 한 서로 겹치지 않게 배정하며, 인원·역할 구성상 불가능하면 겹침을 최소화합니다. 직접 수정하여 겹치게 설정할 수도 있습니다. 실제 전달은 밤 시트의 해당 차례에서 다시 확인합니다.</p>
     <div className="flex flex-wrap gap-3"><button disabled={busy||roleErrors.length>0} className={button} onClick={()=>begin(true)}>전체 무작위 초안 만들기</button>{!draft&&saved&&<button disabled={busy||roleErrors.length>0} className={button} onClick={()=>begin(false)}>저장한 설정 수정</button>}</div>
     {roleErrors.length>0&&<p className="text-sm text-amber-200">먼저 참가자 역할 구성을 저장해 주세요.</p>}
     {draft&&<p className="text-sm text-violet-200">편집 중 · 저장하기 전까지 적용되지 않습니다.</p>}

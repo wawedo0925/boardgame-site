@@ -166,9 +166,13 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
       const other=members.find(x=>x.user_id!==m.user_id&&x.user_id!==valid?.user_id);
       p.truthResult=valid&&other?format([valid,other],perceived(valid)!):type==='외지인'&&!members.some(x=>roleType(perceived(x))==='외지인')?'외지인은 0명입니다.':undefined;
 
-      const candidates=setupRoles.filter(x=>x.type===type&&(task.role!=='세탁부'||x.name!=='세탁부')).sort((a,b)=>Number(b.name===clue?.role)-Number(a.name===clue?.role));
+      const preparedIds=clue&&!clue.none?[clue.correct,clue.decoy]:[];
+      const fitsPrepared=(role:string)=>preparedIds.length===2&&preparedIds.every(id=>{const x=members.find(m=>m.user_id===id);return x&&(task.role!=='세탁부'||x.user_id!==m.user_id)&&x.actual_role!==role&&perceived(x)!==role;});
+      const candidates=setupRoles.filter(x=>x.type===type&&(task.role!=='세탁부'||x.name!=='세탁부')).sort((a,b)=>Number(fitsPrepared(b.name))-Number(fitsPrepared(a.name))||Number(b.name===clue?.role)-Number(a.name===clue?.role));
       for(const candidate of candidates){
-        const pair=members.filter(x=>x.user_id!==m.user_id&&x.actual_role!==candidate.name&&perceived(x)!==candidate.name).slice(0,2);
+        const prepared=clue&&!clue.none?[clue.correct,clue.decoy].map(id=>members.find(x=>x.user_id===id)).filter((x):x is LiveMember=>!!x):[];
+        const usable=(x:LiveMember)=>(task.role!=='세탁부'||x.user_id!==m.user_id)&&x.actual_role!==candidate.name&&perceived(x)!==candidate.name;
+        const pair=prepared.length===2&&prepared.every(usable)?prepared:members.filter(usable).slice(0,2);
         if(pair.length===2){p.falseResult=format(pair,candidate.name);break;}
       }
       p.result=clue?.storytellerEdited?p.result:p.falseResult??'';
