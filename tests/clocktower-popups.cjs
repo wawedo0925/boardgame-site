@@ -21,3 +21,8 @@ const mixed={...bmr,room:{...bmr.room,phase:'NIGHT',night:3},public_outcomes:{ni
 assert.match(m.exports.phaseAnnouncement(mixed).description,/효원님이 처형되었습니다.*우영님이 사망하였습니다/);
 assert.doesNotMatch(m.exports.phaseAnnouncement(mixed).description,/도박사|군인|성자/);
 assert.equal(m.exports.phaseAnnouncement(mixed).key,'room:3:NIGHT:PRIVATE');
+const snv={...participant,room:{...participant.room,script:'SNV'}};
+assert.match(m.exports.phaseAnnouncement(snv).description,/지난밤 우영님이 사망하였습니다/);
+const witchDeath={...snv,room:{...snv.room,phase:'NIGHT',night:3},public_outcomes:{night_deaths:[],day_deaths:['a']}};
+assert.match(m.exports.phaseAnnouncement(witchDeath).description,/우영님이 사망하였습니다/);
+assert.doesNotMatch(m.exports.phaseAnnouncement(witchDeath).description,/우영님이 처형/);

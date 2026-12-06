@@ -47,7 +47,7 @@ export function phaseAnnouncement(state:LiveState) {
   if(!state.public_outcomes&&!state.engine&&!state.bmr)return {key,title:'밤 시작',icon:'☾',description:'밤이 시작되었습니다. 처형 결과는 이야기꾼의 안내를 확인해 주세요.'};
   const deaths=dayDeaths(state);
   const execution=r.script==='BMR'?undefined:state.engine?.execution;
-  const candidate=execution?.night===r.night-1?execution.user_id:executionCandidate(state)??(r.script!=='BMR'?deaths[0]:undefined);
+  const candidate=execution?.night===r.night-1?execution.user_id:executionCandidate(state)??(!['BMR','SNV'].includes(r.script??'TB')?deaths[0]:undefined);
   const notices:string[]=[];
   if(candidate) {
    const survived=!deaths.includes(candidate)&&state.members?.find(member=>member.user_id===candidate)?.alive===true;

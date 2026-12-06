@@ -33,6 +33,14 @@ try{
  const packetOnce=await commit(executed);await db.exec('savepoint duplicate');await assert.rejects(()=>raw('snv_commit',packetOnce),/먼저 저장/);await db.exec('rollback to duplicate');
  s=await snap();assert.equal(s.snv.engine.players[0].alive,false);assert.deepEqual(s.snv.engine.executed,[]);
  await login(players[0]);s=await snap();assert.equal(s.snv,undefined);assert.equal(s.members.find(m=>m.user_id===players[0]).alive,true,'night death remains hidden until dawn');await login(host);
+ // The participant dawn popup must see SNV deaths without private causes/roles.
+ await db.exec('savepoint dawn_notice');
+ await db.query("update clocktower_live_rooms set phase='DAY' where id=$1",[room]);
+ await db.query('update clocktower_live_members set public_alive=alive where room_id=$1',[room]);
+ await login(players[0]);s=await snap();assert.deepEqual(s.public_outcomes.night_deaths,[players[0]]);assert.equal(s.snv,undefined);assert.equal(JSON.stringify(s.public_outcomes).includes('role'),false);
+ await login(host);assert.deepEqual((await snap()).public_outcomes.night_deaths,[players[0]]);
+ await db.query("update clocktower_live_rooms set night=night+1 where id=$1",[room]);assert.deepEqual((await snap()).public_outcomes.night_deaths,[],'old deaths omitted');
+ await db.exec('rollback to dawn_notice');await login(host);
  e=(await snap()).snv.engine;const demon=e.players.at(-1);
  await commit(snvCorrect(e,demon.id,{role:demon.role,faction:demon.faction,alive:false,drunk:false,poisoned:false,protected:false},'마지막 악마 수동 사망'));
  await login(players[1]);s=await snap();assert.equal(s.room.phase,'ENDED');assert.equal(s.room.winner,'GOOD');assert.ok(s.room.result_round_id);assert.equal(s.members.find(m=>m.user_id===demon.id).alive,false);
