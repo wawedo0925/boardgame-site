@@ -63,3 +63,32 @@
 - 자동 밤 진행은 이야기꾼 화면이 열려 있어야 이어진다. 저장된 상태를 다시 열어 재개할 수 있다.
 
 이 항목들은 자동 판정 완료를 주장하지 않는 명시적인 운영 경계다.
+
+## 2026-12-06 production UI follow-up
+
+Actual Chrome clicks on boardlounge.kr, using five isolated QA rooms and five disposable participants; the signed-in member was switched between storyteller and participant by changing only each QA room's storyteller assignment. This was sequential role-view verification, not separate-device simultaneous testing.
+
+Verified host popup approval and participant delivery for:
+- Night Mutant madness execution: death stays separate from the next day's execution count; dawn seat state is dead.
+- Flowergirl and Town Crier use the previous day's vote/nominator; Flowergirl participant receives only the approved yes answer.
+- Drunk Oracle: normal reference 0, edited approved answer 3; next night retains 3 and participant receives only 3 both times.
+- Sage: true pair contains the living Demon despite an earlier dead Demon; poisoned false pair excludes both Demons and participant sees only the approved false pair.
+- Last Demon changed to Evil Twin: pairing review occurs without premature good victory; designated good player receives the opposite player's character. Manually poisoning the Twin then ends the game immediately, with good victory visible to host and participant.
+
+Two production UI findings fixed:
+1. SNV review copy incorrectly said manually edited answers applied only once. c33d2d4 ties persistence copy to automatic information memory keys, preserving TB/BMR behavior.
+2. SNV public phase outcomes did not read SNV deaths, so dawn said nothing happened despite a dead seat. 161b1f0 adds the authenticated masked snapshot wrapper migration and avoids labeling a non-execution SNV daytime death as an execution. Applied in production; host and participant dawn popups both visibly named the dead player afterward. Helper execution remains unavailable to authenticated clients.
+
+Validation: information suite (46 role/status cases), SNV PGlite integration including participant dawn regression, phase announcement tests, TypeScript, targeted lint, production builds. Vercel reports success for 161b1f0226972d6cb4275161ab0b3579e5dccc1b.
+
+Cleanup committed and independently checked: five QA rooms and five fake profiles/auth users removed; associated sessions, result round, members, requests and notifications absent. Real member profile preserved. Test namespace d6c20268-1206-4000-a000; no production member/profile deletion.
+
+## Concurrent production verification and native-dialog replacement
+
+- Replaced Clocktower native confirmation dialogs with the shared internal popup in all three scripts: mission/result offline acknowledgments, vote completion/cancellation, scenario/reset confirmation, BMR skip/Tinker, seating and room leave/close. BMR correction errors now remain in the editor instead of using a browser alert.
+- Confirmation tests cover explicit approval, cancellation/close, duplicate requests and unmount cancellation. Captured scenario selection before awaiting confirmation. SNV/BMR UI, assignment, phase announcements, TypeScript, lint and production build passed.
+- Production UI: Chrome storyteller and Edge disposable authenticated participant remained connected to the same QA room. Internal mission confirmation Cancel left the mission incomplete; Confirm completed it. All four remaining virtual-member missions completed through these UI buttons.
+- Before dawn, Edge still listed the night-dead Mutant as alive. After Chrome confirmed dawn, passive Edge observation (no refresh/focus/click) showed the named death announcement within the next 8-second observation; Chrome showed the same announcement.
+- Chrome's actual state editor marked the last Demon dead. Passive Edge observation showed good victory at the next 6-second observation; Chrome showed the identical victory reason. These are observation bounds, not precise network latency measurements.
+- Database independently confirmed ENDED/GOOD, one session and one result round, the Oracle answer 3 acknowledged, night Mutant death and daytime Demon death.
+- Cleanup transaction removed the exact QA room, all five disposable profiles/auth users, related requests/missions/result sessions/rounds and notifications. A separate query confirmed all counts zero and the real storyteller profile preserved. Namespace d6c20269-1206-4000-a000; authenticated fixture a4477925-1c84-48e2-ab3a-d1e5ae9df202. The temporary password sign-in route is removed after verification.
