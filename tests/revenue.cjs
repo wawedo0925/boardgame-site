@@ -9,6 +9,9 @@ const member={user_id:'member',name:'회원',attendance_status:'PRESENT',partici
 const event={id:'event',title:'[화/정기] 보드게임 Vol.1',started_at:'2026-10-31T15:20:00Z',ended_at:null,event_status:'CLOSED',event_kind:'BOARDGAME',participation_fee:10000,is_half_night:false,participants:[]};
 assert.equal(revenueMonth(event.started_at),'2026-11');
 assert.equal(revenueCategory(event),'정기 보드게임');
+assert.equal(revenueCategory({...event,title:'월]비정기 모임'}),'보드게임');
+assert.equal(revenueCategory({...event,title:'과메기방어 반나잇'}),'반나잇');
+assert.equal(participantRevenue({...event,title:'반나잇 vol4',participation_fee:20000},member).amount,20000);
 assert.equal(revenueCategory({...event,title:'[팟 데이] 팟참가자만 Vol.1'}),'팟 데이');
 const members=[member,{...member,user_id:'staff',site_role:'ADMIN'},{...member,user_id:'gm',party_gm:true},{...member,user_id:'absent',attendance_status:'ABSENT'},{...member,user_id:'pending',attendance_status:'REGISTERED'},{...member,user_id:'murder-member',site_role:'MURDER_GM'}];
 const result=calculateRevenue({...event,participants:members});

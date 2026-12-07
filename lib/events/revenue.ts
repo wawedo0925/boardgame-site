@@ -12,10 +12,10 @@ export type RevenueEvent = {
 export type RevenueReport = { generated_at: string; events: RevenueEvent[] };
 export const REVENUE_CATEGORIES = ["정기 보드게임", "보드게임", "팟 데이", "반나잇", "머더미스터리", "시계탑", "홀덤", "일반 이벤트"];
 export function revenueCategory(event: RevenueEvent): string {
-  if (event.is_half_night) return "반나잇";
+  if (event.is_half_night || (event.event_kind === "BOARDGAME" && /반나잇/.test(event.title))) return "반나잇";
   if (event.event_kind === "BOARDGAME") {
     if (/\[팟\s*데이\]/.test(event.title)) return "팟 데이";
-    return /정기/.test(event.title) ? "정기 보드게임" : "보드게임";
+    return /정기/.test(event.title) && !/비정기/.test(event.title) ? "정기 보드게임" : "보드게임";
   }
   return ({ MURDER_MYSTERY: "머더미스터리", CLOCKTOWER: "시계탑", HOLDEM: "홀덤" } as Record<string,string>)[event.event_kind] ?? "일반 이벤트";
 }
