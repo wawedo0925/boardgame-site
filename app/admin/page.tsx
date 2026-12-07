@@ -1,6 +1,7 @@
 import ClocktowerWorldToggle from "@/components/admin/ClocktowerWorldToggle";
 import MurderPreferenceToggle from "@/components/admin/MurderPreferenceToggle";
 import Link from "next/link";
+import { REVENUE_OWNER_ID } from "@/lib/events/revenue";
 import { redirect } from "next/navigation";
 import { createClient } from "../../lib/supabase/server";
 
@@ -50,6 +51,7 @@ export default async function AdminPage() {
         <MurderPreferenceToggle />
         <ClocktowerWorldToggle />
         <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {user.id === REVENUE_OWNER_ID && <Link href="/admin/revenue" className="rounded-2xl border border-emerald-400/40 bg-emerald-950/30 p-6 transition hover:border-emerald-300"><p className="text-xs font-bold tracking-widest text-emerald-400">PRIVATE · INCOME</p><h2 className="mt-2 text-xl font-black">월별 수입 내역</h2><p className="mt-2 text-sm text-zinc-400">우영님 전용 · 월별·모임별 추정 수입과 참가자별 계산 내역을 확인합니다.</p></Link>}
           <Link href="/admin/video-studio" className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-950/50 to-zinc-950 p-6 transition hover:border-amber-300">
             <p className="text-xs font-bold tracking-widest text-amber-400">VIDEO STUDIO</p><h2 className="mt-2 text-xl font-black">영상 제작 스튜디오</h2><p className="mt-2 text-sm text-zinc-400">콘티와 대본, 쇼츠 후보를 관리하고 모바일 촬영 모드를 사용합니다.</p>
           </Link>
