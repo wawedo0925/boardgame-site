@@ -77,6 +77,8 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
   const [savedGroups, setSavedGroups] = useState<Record<string,string>>({});
   const [busy, setBusy] = useState(false);
   const repeatLock = useRef(false);
+  const saveLock = useRef(false);
+  const [saveStatus, setSaveStatus] = useState("");
   const groupRefs = useRef(new Map<string, HTMLElement>());
   const [arrangementPermission, setArrangementPermission] = useState<string | null>(null);
   const permissionKey = `${eventId}:${currentUserId ?? "guest"}`;
@@ -103,7 +105,7 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
     setGames(eventGames);
   }, [editable, eventId, participants, supabase]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!saveLock.current) void load(); }, [load]);
   useEffect(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(collapsedStorageKey) || "[]");
@@ -141,35 +143,38 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
   const unassigned = eligibleParticipants.filter(participant => !assigned.has(participant.user_id)).sort(compareUnassigned);
 
   function toggleSelected(userId: string) {
-    if (!editable) return;
+    if (!editable || busy || saveLock.current) return;
     setSelected(current => current.includes(userId) ? current.filter(id => id !== userId) : [...current, userId]);
   }
 
   function move(userIds: string[], groupId: string) {
-    if (!editable) return;
-    setDrafts(current => current
+    if (!editable || busy || saveLock.current || !drafts.some(group => group.id === groupId)) return;
+    const next = drafts
       .map(group => ({
         ...group,
         userIds: group.userIds.filter(id => !userIds.includes(id)),
         ruleMasterUserId: group.ruleMasterUserId && userIds.includes(group.ruleMasterUserId) ? null : group.ruleMasterUserId,
       }))
-      .map(group => group.id === groupId ? { ...group, userIds: [...group.userIds, ...userIds.filter(id => !group.userIds.includes(id))] } : group));
+      .map(group => group.id === groupId ? { ...group, userIds: [...group.userIds, ...userIds.filter(id => !group.userIds.includes(id))] } : group);
+    void save(next);
     setSelected([]);
   }
 
   function unassign(userId: string) {
-    if (!editable) return;
-    setDrafts(current => current.map(group => ({ ...group,
+    if (!editable || busy || saveLock.current) return;
+    const next = drafts.map(group => ({ ...group,
       userIds: group.userIds.filter(id => id !== userId),
       ruleMasterUserId: group.ruleMasterUserId === userId ? null : group.ruleMasterUserId,
-    })));
+    }));
+    setMemberPickerGroupId(null);
+    void save(next);
     setSelected(current => current.filter(id => id !== userId));
     setPickerSelected(current => current.filter(id => id !== userId));
   }
 
   async function repeatGame(group: GroupDraft, game: EventGame) {
     if (repeatLock.current || isClosed || !(playEditable || group.ruleMasterUserId === currentUserId)) return;
-    if (savedGroups[group.id] !== groupSignature(group)) { alert("먼저 조 편성을 확정해 주세요."); return; }
+    if (savedGroups[group.id] !== groupSignature(group)) { alert("먼저 조 정보를 저장해 주세요."); return; }
     repeatLock.current = true; setBusy(true);
     try {
       const confirmed = (await getEventGroups(supabase, eventId)).find(item => item.id === group.id);
@@ -182,12 +187,14 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
   }
 
   function addGroup() {
+    if (busy || saveLock.current) return;
     const id = draftId();
     setDrafts(current => [...current, { id, name: defaultGroupName(current.length), sessionId: null, ruleMasterUserId: null, userIds: [] }]);
     window.setTimeout(() => groupRefs.current.get(id)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   }
 
   function openMemberPicker(groupId: string) {
+    if (busy || saveLock.current) return;
     setPickerSelected([]);
     setMemberPickerGroupId(groupId);
   }
@@ -200,6 +207,7 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
   }
 
   function balance() {
+    if (busy || saveLock.current) return;
     if (eligibleParticipants.length === 0) {
       alert("먼저 참가자의 출석 상태를 확인해 주세요.");
       return;
@@ -209,32 +217,36 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
       id: drafts[index]?.id || draftId(), name: drafts[index]?.name || defaultGroupName(index), sessionId: null, ruleMasterUserId: null as string|null, userIds: [] as string[],
     }));
     eligibleParticipants.forEach((participant, index) => next[index % count].userIds.push(participant.user_id));
-    setDrafts(next);
+    void save(next);
   }
 
-  async function save() {
-    if (!currentUserId || !editable) return;
+  async function save(next = drafts) {
+    if (!currentUserId || !editable || busy || saveLock.current) return;
+    saveLock.current = true;
+    setSaveStatus("저장 중…");
     try {
       setBusy(true);
       await saveGroups(
         supabase,
         eventId,
         currentUserId,
-        drafts.map(group => ({
+        next.map(group => ({
           ...group,
           userIds: group.userIds.filter(userId => eligibleIds.has(userId)),
         })),
       );
       await load();
-      alert("조 편성이 확정되었습니다.");
+      setSaveStatus("조 편성이 저장되었습니다.");
     } catch (error) {
-      alert(error instanceof Error ? error.message : "저장에 실패했습니다.");
-    } finally { setBusy(false); }
+      setSaveStatus("저장하지 못했습니다. 현재 편성을 확인한 뒤 다시 시도해 주세요.");
+      try { await load(); } catch {}
+      alert(error && typeof error === "object" && "message" in error ? String(error.message) : "저장에 실패했습니다.");
+    } finally { saveLock.current = false; setBusy(false); }
   }
 
   async function removeGroup(group: GroupDraft) {
     if (!editable || busy) return;
-    if (group.userIds.length) { alert("조원을 먼저 미배정이나 다른 조로 옮기고 조 편성을 확정해 주세요."); return; }
+    if (group.userIds.length) { alert("조원을 먼저 미배정이나 다른 조로 옮겨 주세요."); return; }
     setBusy(true);
     try {
       if (!group.id.startsWith("draft-")) await removeEmptyGroup(supabase, eventId, group.id);
@@ -277,10 +289,12 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
   const previousGames = games.map(game => ({...game, rounds: game.rounds.filter(round => !round.group_id || !activeGroupIds.has(round.group_id))})).filter(game => game.rounds.length);
 
   return <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 text-white sm:p-7">
+    <fieldset disabled={busy} className="min-w-0 border-0 p-0">
     <div className="flex flex-wrap justify-between gap-3">
       <div><p className="text-sm text-amber-300">GROUP PLAY</p><h2 className="text-2xl font-bold">조 편성 및 플레이</h2></div>
       {editable && <div className="flex gap-2"><button onClick={balance} className="rounded-xl bg-white/10 px-4">자동 균등 배정</button><button onClick={addGroup} className="rounded-xl bg-amber-400 px-4 font-bold text-zinc-950">+ 조 추가</button></div>}
     </div>
+    {editable && <p role="status" aria-live="polite" className="mt-3 text-sm text-sky-300">{saveStatus || "인원 추가·이동·제외는 즉시 저장됩니다. 조 이름과 룰마스터 변경은 조 정보 저장을 눌러 주세요."}</p>}
     {isClosed && <p className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-4 py-3 text-sm text-emerald-200">이벤트가 마감되어 기록을 볼 수만 있습니다.</p>}
     <div className="mt-4 flex flex-wrap gap-2 text-xs text-zinc-300">{(Object.keys(PREFERENCE_META) as BoardgamePreference[]).map(value => <span key={value} className={`rounded-full border px-2.5 py-1 ${PREFERENCE_META[value].className}`}>{PREFERENCE_META[value].label}</span>)}</div>
     <div className="mt-5 rounded-xl border border-dashed border-white/10 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold">미배정 {unassigned.length}명</p>{editable && selected.length > 0 && <p className="text-xs font-semibold text-amber-300">{selected.length}명 선택 · 이동할 조를 눌러주세요</p>}</div><div className="mt-2 flex flex-wrap gap-2">{unassigned.map(participant => {const active=selected.includes(participant.user_id);return <button disabled={!editable} key={participant.user_id} title={preferenceLabel(participant)} onClick={() => toggleSelected(participant.user_id)} className={`rounded-xl border px-3 py-2 transition disabled:cursor-default ${active?`${preferenceClass(participant)} outline-2 outline-sky-300`:preferenceClass(participant)}`}><ParticipantName participant={participant}/></button>})}</div></div>
@@ -295,8 +309,8 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
         {!collapsed.includes(group.id)&&<>
         {editable&&<div className="mt-3 flex flex-wrap items-center gap-2" onClick={event => event.stopPropagation()}>
           <button onClick={() => openMemberPicker(group.id)} className="min-h-11 rounded-xl bg-sky-400/15 px-3 text-sm font-bold text-sky-300">인원 추가</button>
-          <button disabled={busy} onClick={() => void save()} className="min-h-11 rounded-xl border border-amber-400 px-3 text-sm font-bold text-amber-300 disabled:opacity-50">{busy ? "처리 중…" : "조 편성 확정"}</button>
-          <button disabled={busy || group.userIds.length > 0} title={group.userIds.length ? "조원을 먼저 옮기고 조 편성을 확정해 주세요." : "빈 조 삭제 · 즉시 저장"} onClick={() => void removeGroup(group)} className="min-h-11 px-2 text-sm text-red-300 disabled:opacity-40">삭제</button>
+          <button disabled={busy} onClick={() => void save()} className="min-h-11 rounded-xl border border-amber-400 px-3 text-sm font-bold text-amber-300 disabled:opacity-50">{busy ? "처리 중…" : "조 정보 저장"}</button>
+          <button disabled={busy || group.userIds.length > 0} title={group.userIds.length ? "조원을 먼저 다른 조로 옮겨 주세요." : "빈 조 삭제 · 즉시 저장"} onClick={() => void removeGroup(group)} className="min-h-11 px-2 text-sm text-red-300 disabled:opacity-40">삭제</button>
         </div>}
         <div className="mt-3 flex flex-wrap gap-2">{group.userIds.map(userId => { const participant = participants.find(item => item.user_id === userId); const active=selected.includes(userId); return <button disabled={!editable} key={userId} title={preferenceLabel(participant)} onClick={event => { event.stopPropagation(); toggleSelected(userId); }} className={`rounded-xl border px-3 py-2 transition disabled:cursor-default ${active?`${preferenceClass(participant)} outline-2 outline-sky-300`:preferenceClass(participant)}`}>{participant ? <ParticipantName participant={participant}/> : "회원"}</button>; })}</div>
         {editable&&<label className="mt-3 block text-sm text-zinc-400">조 룰마스터<select value={group.ruleMasterUserId??""} onChange={event=>setDrafts(current=>current.map(item=>item.id===group.id?{...item,ruleMasterUserId:event.target.value||null}:item))} className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-zinc-900 px-3 text-white"><option value="">룰마스터 미지정</option>{group.userIds.map(userId=>{const participant=participants.find(item=>item.user_id===userId);return <option key={userId} value={userId}>{participant?`${participantLabel(participant)} · ${participantBirthLabel(participant)}`.replace(/ · $/,""):"회원"}</option>})}</select></label>}
@@ -304,16 +318,17 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
           <h3 className="font-bold">플레이 기록</h3>
           {groupEditable && <div className="flex flex-wrap gap-2" onClick={event => event.stopPropagation()}>
             <button disabled={busy} onClick={() => group.id.startsWith("draft-") ? alert("먼저 조 편성을 저장해 주세요.") : setAdding(group)} className="min-h-11 rounded-xl bg-amber-400 px-3 text-sm font-bold text-zinc-950">게임 추가</button>
-            <button disabled={busy || savedGroups[group.id] !== groupSignature(group)} title="조 편성 확정 후 확인할 수 있습니다." onClick={() => setRecommending(group)} className="min-h-11 rounded-xl bg-emerald-400/15 px-4 py-2 font-bold text-emerald-300 disabled:opacity-40">게임 비추천</button>
+            <button disabled={busy || savedGroups[group.id] !== groupSignature(group)} title="조 정보 저장 후 확인할 수 있습니다." onClick={() => setRecommending(group)} className="min-h-11 rounded-xl bg-emerald-400/15 px-4 py-2 font-bold text-emerald-300 disabled:opacity-40">게임 비추천</button>
           </div>}
         </div>
         <GroupRoundHistory games={groupGames} canManage={groupEditable} onChanged={load} onRepeat={game => repeatGame(group, game)} repeatDisabled={busy || savedGroups[group.id] !== groupSignature(group)} collapseKey={`${eventId}:${currentUserId || "guest"}:${group.id}`} /></>}
       </article>;
     })}</div>
     {previousGames.length > 0 && <div className="mt-6 rounded-2xl border border-white/10 p-4"><h3 className="font-bold">이전 조 플레이 기록</h3><p className="mt-1 text-sm text-zinc-400">정리된 조의 게임과 점수 기록입니다.</p><GroupRoundHistory games={previousGames} canManage={playEditable} onChanged={load} collapseKey={`${eventId}:previous-groups`}/></div>}
-    {editable && <div className="mt-5 grid gap-3 sm:grid-cols-3"><button disabled={busy} onClick={reset} className="h-12 rounded-xl border border-white/15 text-zinc-300 disabled:opacity-50">조 편성 초기화</button>{playEditable && <button disabled={busy} onClick={resetPlayRecords} className="h-12 rounded-xl border border-red-400/40 text-red-300 disabled:opacity-50">플레이 기록 전체 초기화</button>}<button disabled={busy} onClick={save} className="h-12 rounded-xl bg-amber-400 font-bold text-zinc-950 disabled:opacity-50">조 편성 확정</button></div>}
+    {editable && <div className="mt-5 grid gap-3 sm:grid-cols-3"><button disabled={busy} onClick={reset} className="h-12 rounded-xl border border-white/15 text-zinc-300 disabled:opacity-50">조 편성 초기화</button>{playEditable && <button disabled={busy} onClick={resetPlayRecords} className="h-12 rounded-xl border border-red-400/40 text-red-300 disabled:opacity-50">플레이 기록 전체 초기화</button>}<button disabled={busy} onClick={() => void save()} className="h-12 rounded-xl bg-amber-400 font-bold text-zinc-950 disabled:opacity-50">조 정보 저장</button></div>}
     {adding && <AddGroupRoundDialog eventId={eventId} groupId={adding.id} userIds={adding.userIds} onClose={() => setAdding(null)} onSaved={load}/>}
     {recommending && <GameAvoidanceDialog group={recommending} participants={participants} onClose={() => setRecommending(null)}/>}
-    {memberPickerGroupId && <div className="fixed inset-0 z-[130] flex items-end bg-black/75 sm:items-center sm:justify-center" onClick={() => setMemberPickerGroupId(null)}><section className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl border border-white/10 bg-zinc-950 p-5 sm:max-w-xl sm:rounded-3xl sm:p-6" onClick={event => event.stopPropagation()}><div className="flex items-start justify-between gap-4"><div><p className="text-sm font-semibold text-sky-300">MEMBER MOVE</p><h3 className="mt-1 text-xl font-bold">{drafts.find(group=>group.id===memberPickerGroupId)?.name}에 인원 추가</h3><p className="mt-1 text-sm text-zinc-400">여러 명을 선택하면 기존 조에서 이 조로 이동합니다.</p></div><button onClick={() => setMemberPickerGroupId(null)} className="h-11 w-11 shrink-0 rounded-full bg-white/10 text-xl">×</button></div><div className="mt-5 overflow-y-auto pr-1">{[{label:"미배정",ids:unassigned.map(item=>item.user_id)},...drafts.filter(group=>group.id!==memberPickerGroupId).map(group=>({label:group.name,ids:group.userIds}))].map(source=><div key={source.label} className="mb-5"><p className="mb-2 text-sm font-bold text-zinc-300">{source.label} {source.ids.length}명</p>{source.ids.length?<div className="flex flex-wrap gap-2">{source.ids.map(userId=>{const participant=participants.find(item=>item.user_id===userId);const active=pickerSelected.includes(userId);return <button key={userId} title={preferenceLabel(participant)} onClick={()=>setPickerSelected(current=>current.includes(userId)?current.filter(id=>id!==userId):[...current,userId])} className={`rounded-xl border px-3 py-2 transition ${active?`${preferenceClass(participant)} outline-2 outline-sky-300`:preferenceClass(participant)}`}>{participant?<ParticipantName participant={participant}/>:"회원"}</button>})}</div>:<p className="text-sm text-zinc-600">선택할 멤버가 없습니다.</p>}</div>)}<div className="mb-4 border-t border-white/15 pt-4"><p className="font-bold">현재 조원 · 누르면 조에서 제외</p><p className="mt-1 text-xs text-zinc-400">제외한 멤버는 미배정으로 이동합니다. 조 편성 확정을 누르면 저장됩니다. 기존 플레이 기록은 유지됩니다.</p><div className="mt-3 flex flex-wrap gap-2">{drafts.find(group => group.id === memberPickerGroupId)?.userIds.map(userId => { const participant = participants.find(item => item.user_id === userId); return <button key={userId} onClick={() => unassign(userId)} className={`min-h-11 rounded-xl border px-3 py-2 ${preferenceClass(participant)}`} title="눌러서 미배정으로 이동">{participant ? <ParticipantName participant={participant}/> : "회원"}<span className="ml-2 text-red-300" aria-hidden="true">×</span></button>; })}</div></div></div><button disabled={!pickerSelected.length} onClick={applyMemberPicker} className="mt-2 min-h-12 rounded-xl bg-amber-400 font-bold text-zinc-950 disabled:opacity-40">선택한 {pickerSelected.length}명 추가</button></section></div>}
+    {memberPickerGroupId && <div className="fixed inset-0 z-[130] flex items-end bg-black/75 sm:items-center sm:justify-center" onClick={() => setMemberPickerGroupId(null)}><section className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl border border-white/10 bg-zinc-950 p-5 sm:max-w-xl sm:rounded-3xl sm:p-6" onClick={event => event.stopPropagation()}><div className="flex items-start justify-between gap-4"><div><p className="text-sm font-semibold text-sky-300">MEMBER MOVE</p><h3 className="mt-1 text-xl font-bold">{drafts.find(group=>group.id===memberPickerGroupId)?.name}에 인원 추가</h3><p className="mt-1 text-sm text-zinc-400">여러 명을 선택하면 기존 조에서 이 조로 이동합니다.</p></div><button onClick={() => setMemberPickerGroupId(null)} className="h-11 w-11 shrink-0 rounded-full bg-white/10 text-xl">×</button></div><div className="mt-5 overflow-y-auto pr-1">{[{label:"미배정",ids:unassigned.map(item=>item.user_id)},...drafts.filter(group=>group.id!==memberPickerGroupId).map(group=>({label:group.name,ids:group.userIds}))].map(source=><div key={source.label} className="mb-5"><p className="mb-2 text-sm font-bold text-zinc-300">{source.label} {source.ids.length}명</p>{source.ids.length?<div className="flex flex-wrap gap-2">{source.ids.map(userId=>{const participant=participants.find(item=>item.user_id===userId);const active=pickerSelected.includes(userId);return <button key={userId} title={preferenceLabel(participant)} onClick={()=>setPickerSelected(current=>current.includes(userId)?current.filter(id=>id!==userId):[...current,userId])} className={`rounded-xl border px-3 py-2 transition ${active?`${preferenceClass(participant)} outline-2 outline-sky-300`:preferenceClass(participant)}`}>{participant?<ParticipantName participant={participant}/>:"회원"}</button>})}</div>:<p className="text-sm text-zinc-600">선택할 멤버가 없습니다.</p>}</div>)}<div className="mb-4 border-t border-white/15 pt-4"><p className="font-bold">현재 조원 · 누르면 조에서 제외</p><p className="mt-1 text-xs text-zinc-400">제외한 멤버는 미배정으로 이동합니다. 즉시 저장됩니다. 기존 플레이 기록은 유지됩니다.</p><div className="mt-3 flex flex-wrap gap-2">{drafts.find(group => group.id === memberPickerGroupId)?.userIds.map(userId => { const participant = participants.find(item => item.user_id === userId); return <button key={userId} onClick={() => unassign(userId)} className={`min-h-11 rounded-xl border px-3 py-2 ${preferenceClass(participant)}`} title="눌러서 미배정으로 이동">{participant ? <ParticipantName participant={participant}/> : "회원"}<span className="ml-2 text-red-300" aria-hidden="true">×</span></button>; })}</div></div></div><button disabled={!pickerSelected.length} onClick={applyMemberPicker} className="mt-2 min-h-12 rounded-xl bg-amber-400 font-bold text-zinc-950 disabled:opacity-40">선택한 {pickerSelected.length}명 추가</button></section></div>}
+  </fieldset>
   </section>;
 }
