@@ -9,6 +9,7 @@ const ACCOUNT_NUMBER = "94849203451";
 const ACCOUNT_HOLDER = "이우영";
 
 export default function EventJoinPaymentDialog({
+  birthday = false,
   isHalfNight = false,
   eventTitle,
   participationFee,
@@ -21,6 +22,7 @@ export default function EventJoinPaymentDialog({
   onConfirm,
 }: {
   isHalfNight?: boolean;
+  birthday?: boolean;
   eventTitle: string;
   participationFee: number;
   eventKind: "BOARDGAME" | "MURDER_MYSTERY" | "CLOCKTOWER" | "HOLDEM" | "GENERAL";
@@ -113,6 +115,20 @@ export default function EventJoinPaymentDialog({
       </div>
     );
   }
+
+  if (birthday) return <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="birthday-join-title">
+    <section className="max-h-[94dvh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-zinc-950 p-6 text-white sm:max-w-lg sm:rounded-3xl">
+      <h2 id="birthday-join-title" className="text-xl font-bold text-pink-300">🎂 생일자 무료참여</h2>
+      <p className="mt-4 font-semibold">{eventTitle}</p>
+      <p className="mt-2 text-sm leading-6 text-zinc-300">올해 생일 혜택을 사용해 입금 없이 참가해요. 모임 시작 전에 취소하면 혜택이 돌아와요.</p>
+      <p className="mt-2 text-xs text-zinc-400">보드라운지 대표에게만 생일 월·일이 표시돼요.</p>
+      <div className="mt-5 grid gap-3">
+        <button type="button" disabled={busy} onClick={() => handlePaymentConfirm()} className="min-h-12 rounded-xl bg-pink-300 font-bold text-zinc-950">무료로 정참하기</button>
+        <button type="button" disabled={busy} onClick={() => chooseTime("NORMAL")} className="min-h-12 rounded-xl border border-pink-300/50 font-bold text-pink-300">무료로 늦참하기</button>
+        <button type="button" disabled={busy} onClick={onClose} className="min-h-11 text-zinc-300">취소하기</button>
+      </div>
+    </section>
+  </div>;
 
   return (
     <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="join-payment-title">

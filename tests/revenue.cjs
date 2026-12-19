@@ -15,6 +15,7 @@ assert.equal(participantRevenue({...event,title:'반나잇 vol4',participation_f
 assert.equal(revenueCategory({...event,title:'[팟 데이] 팟참가자만 Vol.1'}),'팟 데이');
 const members=[member,{...member,user_id:'staff',site_role:'ADMIN'},{...member,user_id:'gm',party_gm:true},{...member,user_id:'absent',attendance_status:'ABSENT'},{...member,user_id:'pending',attendance_status:'REGISTERED'},{...member,user_id:'murder-member',site_role:'MURDER_GM'}];
 const result=calculateRevenue({...event,participants:members});
+assert.equal(calculateRevenue({...event,participants:[member,{...member,user_id:'birthday',birthday_free:true}]}).amount,10000);
 assert.equal(result.amount,20000);assert.equal(result.paid,2);assert.equal(result.excluded,3);assert.equal(result.pending,1);
 for(const role of ['MAIN_ADMIN','ADMIN','RULE_MASTER'])assert.equal(participantRevenue(event,{...member,site_role:role}).amount,0);
 for(const patch of [{gm_pending:true},{murder_gm:true},{participation_role:'GM'}])assert.equal(participantRevenue(event,{...member,...patch}).amount,0);

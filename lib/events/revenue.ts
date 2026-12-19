@@ -1,5 +1,6 @@
 export const REVENUE_OWNER_ID = "330488c9-cce1-4758-a70a-3ff63b676ea8";
 export type RevenueParticipant = {
+  birthday_free?: boolean;
   user_id: string; name: string; attendance_status: string | null;
   participation_role: string | null; gm_pending: boolean | null;
   half_night_part: string | null; site_role: string; party_gm: boolean; murder_gm: boolean;
@@ -26,6 +27,7 @@ export function participantRevenue(event: RevenueEvent, member: RevenueParticipa
   const excluded = (reason: string) => ({ amount: 0, reason, pending: false });
   if (event.event_status === "CANCELLED") return excluded("취소 일정");
   if (member.attendance_status === "ABSENT") return excluded("불참");
+  if (member.birthday_free) return excluded("생일자 무료참여");
   if (["MAIN_ADMIN", "ADMIN", "RULE_MASTER"].includes(member.site_role)) return excluded("운영진");
   if (member.gm_pending) return excluded("GM 지정 대기");
   if (member.party_gm) return excluded("팟 GM 혜택");

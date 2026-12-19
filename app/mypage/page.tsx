@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/client";
+import BirthdaySettings from "@/components/events/BirthdaySettings";
 const MyPageCollections=dynamic(()=>import("@/components/mypage/MyPageCollections"),{loading:()=> <SectionLoading/>});
 const MurderPreferenceGate=dynamic(()=>import("@/components/mypage/MurderPreferenceGate"));
 const MurderPlayPreferences=dynamic(()=>import("@/components/mypage/MurderPlayPreferences"),{loading:()=> <SectionLoading/>});
@@ -983,6 +984,7 @@ export default function MyPage() {
           </article>
         </div>
 
+        <BirthdaySettings key={user.id} />
         <MyPageCollections userId={user.id} />
         <MurderPreferenceGate><MurderPlayPreferences key={user.id} userId={user.id} /></MurderPreferenceGate>
 
