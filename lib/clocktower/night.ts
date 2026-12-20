@@ -72,7 +72,7 @@ export function propose(task:NightTask,targets:string[],e:NightEngine,members:Li
   }else if(task.role==='장의사')context=[e.execution?.user_id??'',String(e.execution?.night??'')];
   else if(task.role==='첩자')context=[proposal.truthResult??''];
   // Ignore older Empath defaults (1 -> 2) after adopting the zero-first policy.
-  const key=JSON.stringify([task.user_id,task.role,task.role==='초공감자'?['zero-first-v1',...context]:task.role==='세탁부'?['other-players-v1',...context]:context]);
+  const key=JSON.stringify([task.user_id,task.role,task.role==='초공감자'?['zero-first-v1',...context]:['세탁부','사서','수사관'].includes(task.role)?['other-players-v1',...context]:context]);
   proposal.drunkMemoryKey=key;
   const saved=e.drunkFalseAnswers?.[key];
   if(saved!==undefined){
@@ -143,9 +143,10 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
   }else if(['세탁부','사서','수사관'].includes(task.role)){
     const type=task.role==='세탁부'?'주민':task.role==='사서'?'외지인':'하수인';
     const stored=e.information?.clues[m.user_id];
-    const clue=task.role==='세탁부'&&stored&&(stored.none||stored.role==='세탁부'||stored.correct===m.user_id||stored.decoy===m.user_id)?undefined:stored;
-    const pool=members.filter(x=>task.role!=='세탁부'||x.user_id!==m.user_id);
-    if(stored&&!clue)reason.push('이전 세탁부 정보에 본인 또는 세탁부 역할이 포함되어 다른 두 사람의 정보로 다시 제안합니다.');
+    const excludeSelf=task.role==='세탁부'||!stored?.storytellerEdited;
+    const clue=stored&&((task.role==='세탁부'&&(stored.none||stored.role==='세탁부'))||(excludeSelf&&(stored.correct===m.user_id||stored.decoy===m.user_id)))?undefined:stored;
+    const pool=members.filter(x=>x.user_id!==m.user_id);
+    if(stored&&!clue)reason.push('이전 자동 정보에 본인 또는 허용되지 않는 역할이 포함되어 다른 두 사람의 정보로 다시 제안합니다.');
     const actual=pool.find(x=>roleType(perceived(x))===type&&(task.role!=='세탁부'||perceived(x)!=='세탁부'));
     if(clue){
       p.result=clue.none?'외지인은 0명입니다.':`${[clue.correct,clue.decoy].sort((a,b)=>(members.find(x=>x.user_id===a)?.seat??0)-(members.find(x=>x.user_id===b)?.seat??0)).map(name).join(' 또는 ')} 중 한 명은 ${clue.role}입니다.`;
@@ -167,11 +168,11 @@ function calculateProposal(task:NightTask,targets:string[],e:NightEngine,members
       p.truthResult=valid&&other?format([valid,other],perceived(valid)!):type==='외지인'&&!members.some(x=>roleType(perceived(x))==='외지인')?'외지인은 0명입니다.':undefined;
 
       const preparedIds=clue&&!clue.none?[clue.correct,clue.decoy]:[];
-      const fitsPrepared=(role:string)=>preparedIds.length===2&&preparedIds.every(id=>{const x=members.find(m=>m.user_id===id);return x&&(task.role!=='세탁부'||x.user_id!==m.user_id)&&x.actual_role!==role&&perceived(x)!==role;});
+      const fitsPrepared=(role:string)=>preparedIds.length===2&&preparedIds.every(id=>{const x=members.find(m=>m.user_id===id);return x&&(!excludeSelf||x.user_id!==m.user_id)&&x.actual_role!==role&&perceived(x)!==role;});
       const candidates=setupRoles.filter(x=>x.type===type&&(task.role!=='세탁부'||x.name!=='세탁부')).sort((a,b)=>Number(fitsPrepared(b.name))-Number(fitsPrepared(a.name))||Number(b.name===clue?.role)-Number(a.name===clue?.role));
       for(const candidate of candidates){
         const prepared=clue&&!clue.none?[clue.correct,clue.decoy].map(id=>members.find(x=>x.user_id===id)).filter((x):x is LiveMember=>!!x):[];
-        const usable=(x:LiveMember)=>(task.role!=='세탁부'||x.user_id!==m.user_id)&&x.actual_role!==candidate.name&&perceived(x)!==candidate.name;
+        const usable=(x:LiveMember)=>(!excludeSelf||x.user_id!==m.user_id)&&x.actual_role!==candidate.name&&perceived(x)!==candidate.name;
         const pair=prepared.length===2&&prepared.every(usable)?prepared:members.filter(usable).slice(0,2);
         if(pair.length===2){p.falseResult=format(pair,candidate.name);break;}
       }

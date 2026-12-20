@@ -23,9 +23,9 @@ export function randomInformation(members:LiveMember[],random=Math.random): { in
   const observers=members.filter(m=>clueTypes[m.shown_role??'']);
   const choices=observers.map(observer=>{
     const type=clueTypes[observer.shown_role!];
-    const pool=members.filter(m=>observer.shown_role!=='세탁부'||m.user_id!==observer.user_id);
+    const pool=members.filter(m=>m.user_id!==observer.user_id);
     const correct=pool.filter(m=>roleType(registeredRole(m,information))===type&&(observer.shown_role!=='세탁부'||registeredRole(m,information)!=='세탁부'));
-    if(!correct.length&&observer.shown_role==='사서')return [{mask:0,clue:{role:'',correct:'',decoy:'',none:true} as InitialClue}];
+    if(!correct.length&&observer.shown_role==='사서'&&!members.some(m=>roleType(registeredRole(m,information))===type))return [{mask:0,clue:{role:'',correct:'',decoy:'',none:true} as InitialClue}];
     const candidates: {mask:number;clue:InitialClue}[]=[];
     for(const target of shuffle(correct.length?correct:pool,random))for(const decoy of shuffle(pool.filter(m=>m.user_id!==target.user_id),random)){
       const mask=(1<<members.indexOf(target))|(1<<members.indexOf(decoy));
