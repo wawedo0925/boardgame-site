@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import NotificationBell from "@/components/notifications/NotificationBell";
 
 const menuItems = [
+  { name: "우리 모임 소개", href: "/about" },
   { name: "공지사항", href: "/notice" },
   { name: "모임 일정", href: "/events" },
   { name: "보드게임", href: "/boardgames" },
@@ -260,7 +261,7 @@ export default function Header() {
           <p className="mt-1 text-xl font-bold sm:text-2xl">보드라운지</p>
         </Link>
 
-        <nav className="hidden items-center gap-6 lg:flex">
+        <nav className="hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 lg:flex">
           {siteRole === "MAIN_ADMIN" && (
             <Link href="/hideout" className="whitespace-nowrap text-sm font-bold text-amber-300 transition hover:text-amber-200">나의 아지트</Link>
           )}

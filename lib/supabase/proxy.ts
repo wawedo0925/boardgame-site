@@ -41,7 +41,8 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/login") ||
     pathname.startsWith("/auth/");
 
-  if (userId && !isProfileSetupPath) {
+  const isIntroduction = pathname === "/about" || pathname.startsWith("/about/");
+  if (userId && !isProfileSetupPath && !isIntroduction) {
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("activity_name,birth_year,region,gender")

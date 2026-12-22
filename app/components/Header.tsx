@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import HeaderBase from "./HeaderBase";
 
 const MOBILE_LINKS = [
+  { href: "/about", label: "우리 모임 소개" },
   { href: "/notice", label: "공지사항" },
   { href: "/events", label: "모임 일정" },
   { href: "/boardgames", label: "보드게임" },
@@ -70,7 +71,7 @@ export default function Header() {
           <nav
             id="mobile-site-menu"
             aria-label="모바일 메뉴"
-            className="fixed right-4 top-[140px] z-[80] w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-white/15 bg-[#111113]/98 p-2 shadow-2xl backdrop-blur lg:hidden"
+            className="fixed right-4 top-[140px] z-[80] max-h-[calc(100dvh-156px)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white/15 bg-[#111113]/98 p-2 shadow-2xl backdrop-blur lg:hidden"
           >
             <div className="px-4 pb-2 pt-3 text-xs font-bold tracking-[0.24em] text-amber-300">
               MENU
