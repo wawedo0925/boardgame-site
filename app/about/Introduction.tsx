@@ -4,7 +4,7 @@ import OpenChatLink from "./OpenChatLink";
 
 export const introductionMetadata = {
   title: "우리 모임 소개",
-  description: "신사역에서 걸어서 3분, 보드라운지 전용 공간에서 즐기는 보드게임, 머더미스터리, 시계탑에 흐른 피와 첫 참가 방법을 소개해요.",
+  description: "신사역에서 걸어서 3분, 보드라운지 전용 공간에서 즐기는 보드게임, 머더미스터리, 시계탑에 흐른피와 첫 참가 방법을 소개해요.",
 };
 
 export const themes = [
@@ -33,9 +33,9 @@ export const themes = [
     note: "처음 접하는 작품을 골라 주세요. 늦참은 어렵고, 모임이 끝난 뒤에도 줄거리와 반전은 다음 참가자를 위해 비밀로 지켜 주세요.",
   },
   {
-    slug: "clocktower", name: "시계탑", color: "#a7c7ff", x: 981,
+    slug: "clocktower", name: "시계탑에 흐른피", color: "#a7c7ff", x: 981,
     title: "우리 마을에 악마가 숨어 있어요.",
-    intro: "‘시계탑에 흐른 피’는 각자 다른 능력을 가진 선한 팀과 악한 팀이 맞붙는 마피아 게임이에요. 죽은 뒤에도 대화와 추리에 참여할 수 있어요.",
+    intro: "‘시계탑에 흐른피’는 각자 다른 능력을 가진 선한 팀과 악한 팀이 맞붙는 마피아 게임이에요. 죽은 뒤에도 대화와 추리에 참여할 수 있어요.",
     steps: [
       ["비밀 역할 받기", "이야기꾼이 게임을 진행해요. 나만 아는 캐릭터와 능력을 확인하고, 궁금한 점은 이야기꾼에게 물어보세요."],
       ["밤과 낮 보내기", "밤에는 이야기꾼의 신호에 따라 능력을 사용하거나 정보를 얻어요. 낮에는 둘씩 또는 다 같이 이야기하며 누구를 믿을지 판단해요."],
@@ -69,8 +69,8 @@ export function Introduction({ theme }: { theme: typeof themes[number] }) {
                   className="absolute top-1/2 h-auto w-[510%] max-w-none -translate-y-[50%] transition-transform duration-500 motion-safe:group-hover:scale-105"
                   style={{ left: (50 - item.x / 1586 * 510) + "%" }} />
               </div>
-              <div className="flex flex-col items-center gap-1 py-3 sm:flex-row sm:justify-between sm:px-5 sm:py-4" style={{ color: active ? item.color : undefined }}>
-                <span className="text-[clamp(12px,3.5vw,16px)] font-bold sm:text-lg">{item.name}</span>
+              <div className="flex flex-col items-center gap-1 py-3 lg:flex-row lg:justify-between lg:px-5 sm:py-4" style={{ color: active ? item.color : undefined }}>
+                <span className="text-center break-keep text-[clamp(12px,3.5vw,16px)] font-bold sm:text-lg">{item.name}</span>
                 <span aria-hidden="true" className="font-mono text-[11px] tracking-wider">{active ? "◆ " : ""}No.00{i + 1}</span>
               </div>
             </Link>

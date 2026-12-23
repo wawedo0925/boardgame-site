@@ -10,20 +10,22 @@ const guides = [
   {
     title: "모집 중인 팟에 들어가려면",
     steps: [
-      "보드라운지 카카오톡 오픈채팅에서 원하는 날짜와 게임 이름으로 모집글을 찾아요.",
-      "빈자리가 있는지, 처음 해 보는 사람도 함께할 수 있는지 물어보세요.",
-      "모집한 분에게 합류 확인을 받으면 모임 날짜와 시작 시간을 다시 맞춰 봐요.",
+      "보드라운지 카카오톡 오픈채팅방에서 ‘일정’을 열고 원하는 날짜에 GM이 올린 팟을 찾아요.",
+      "일정 댓글에서 게임 이름, 모집 인원, 웨이트(게임 난이도) 등을 확인하고 원하는 팟의 ‘참가’를 눌러요.",
+      "보드라운지 홈페이지에서 같은 날짜의 정기모임이나 수요일 팟 데이에 참가 신청하면 돼요.",
     ],
-    example: "목요일 아줄 팟에 한 자리 남았나요? 처음 해 보는데 규칙 설명을 듣고 같이 하고 싶어요!",
+    caption: "참가 예시",
+    example: "목요일 아줄 팟에 참가했다면 홈페이지에서도 같은 목요일의 보드게임 정기모임에 신청해 주세요.",
   },
   {
     title: "직접 팟을 만들려면",
     steps: [
-      "홈페이지에서 모임 날짜와 시간을 고르고, 하고 싶은 게임의 인원과 소요 시간을 확인해요.",
-      "오픈채팅에 날짜, 시작 시간, 게임 이름, 모집 인원과 규칙 설명 가능 여부를 적어요.",
-      "인원이 모이면 참가자들에게 확정된 명단과 시간을 알리고 홈페이지 신청도 안내해 주세요.",
+      "내가 갖고 있거나 보드라운지에 있는 게임 중에서 참가자에게 직접 룰을 설명할 수 있는 게임을 골라요.",
+      "카카오톡 오픈채팅방의 ‘일정’에 모집 양식에 맞춰 팟을 올려요. 일정 댓글에 게임 이름, 모집 인원, 웨이트 등 기본 정보를 적어 주세요.",
+      "정원이 다 차면 홈페이지에서 같은 날짜의 정기모임이나 수요일 팟 데이를 열고 ‘참가’를 누른 뒤 ‘팟 GM혜택 정참’을 선택해요.",
     ],
-    example: "이번 목요일 정기모임 저녁 7시 20분에 아줄 하실 분! 저 포함 4명으로 3명 더 구해요. 제가 규칙 설명해 드릴게요.",
+    caption: "카카오톡 일정 댓글 예시",
+    example: "게임명 [게임 이름] · GM 포함 4명(3명 모집) · 웨이트 [난이도 점수] · 게임 시작 전에 룰을 설명해 드릴게요.",
   },
 ];
 
@@ -51,10 +53,10 @@ export default function PartyGuide() {
       </section>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
         <OpenChatLink />
-        <p className="text-sm leading-6 text-zinc-300">오픈채팅에서 팟을 정한 뒤 홈페이지에서도 참가 신청해 주세요.</p>
+        <p className="text-sm leading-6 text-zinc-300">모집 중인 팟은 보드라운지 카카오톡 오픈채팅방의 ‘일정’에서만 확인할 수 있어요.</p>
       </div>
       <div className="mt-9 grid gap-9 sm:grid-cols-2">
-        {guides.map(({ title, steps, example }) => (
+        {guides.map(({ title, steps, caption, example }) => (
           <section key={title}>
             <h2 className="text-xl font-bold">{title}</h2>
             <ol className="mt-4 space-y-3">
@@ -65,7 +67,7 @@ export default function PartyGuide() {
               ))}
             </ol>
             <figure className="mt-5 rounded-2xl rounded-tl-sm bg-zinc-900 p-5">
-              <figcaption className="text-xs font-bold text-amber-300">오픈채팅 예시</figcaption>
+              <figcaption className="text-xs font-bold text-amber-300">{caption}</figcaption>
               <blockquote className="mt-2 text-sm leading-6">{example}</blockquote>
             </figure>
           </section>
@@ -73,7 +75,7 @@ export default function PartyGuide() {
       </div>
       <section className="mt-10 border-t border-amber-300/30 pt-7">
         <h2 className="text-xl font-bold">마지막은 홈페이지에서 참가 확정</h2>
-        <p className="mt-3 max-w-2xl leading-7 text-zinc-300">팟이 정해지면 각자 홈페이지에서 같은 날짜의 모임을 열어 주세요. 무료 대상자를 제외하고 참가비를 먼저 입금한 뒤 모두 <strong className="text-white">참가</strong> 버튼을 눌러야 해요.</p>
+        <p className="mt-3 max-w-2xl leading-7 text-zinc-300">카카오톡에서 팟에 참가한 뒤에는 홈페이지에서도 모임에 신청해야 참석이 확정돼요. 유료 참가자는 참가비를 먼저 입금해 주세요.</p>
         <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-300"><strong className="text-emerald-300">팟 데이 혜택</strong> · 운영진을 제외한 일반 멤버가 만든 팟이 성사되면 개설자는 무료예요. 그 외 참가자는 1인 10,000원이에요.</p>
         <div className="mt-6 flex flex-col gap-3 text-center font-bold sm:flex-row">
           <Link href="/events" className="rounded-xl bg-amber-400 px-6 py-4 text-zinc-950 hover:bg-amber-300">모임 일정 보기 →</Link>
