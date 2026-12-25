@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 
 import GroupPlaySection from "@/components/events/GroupPlaySection";
@@ -95,10 +95,10 @@ function formatTime(dateValue: string) {
   }).format(new Date(dateValue));
 }
 
-function getEventStatus(event: EventRow) {
+function getEventStatus(event: EventRow, now = new Date()) {
   if (event.event_status === "CANCELLED") return "취소됨";
   if (event.event_status === "CLOSED") return "종료";
-  const now = new Date();
+
   const start = new Date(event.started_at);
   const end = event.ended_at ? new Date(event.ended_at) : null;
 
@@ -185,21 +185,19 @@ function EventDetailPage({ eventId }: { eventId: string }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [joinDialogOpen, setJoinDialogOpen] = useState(false);
-  const [birthdayJoin, setBirthdayJoin] = useState(false);
+  const [freeJoin, setFreeJoin] = useState<"birthday" | "challengers" | null>(null);
   const [preferencePromptOpen, setPreferencePromptOpen] = useState(false);
   const [calendarPromptOpen, setCalendarPromptOpen] = useState(false);
   const [firstAttendance, setFirstAttendance] = useState<{ key: string; ids: Set<string> } | null>(null);
-  const [firstAttendanceError, setFirstAttendanceError] = useState("");
+  const [failedAttendanceKey, setFailedAttendanceKey] = useState("");
   const attendanceUserIds = JSON.stringify(participants.map(p => p.user_id).sort());
-  const firstAttendanceKey = `${eventId}:${event?.started_at ?? ""}:${attendanceUserIds}`;
+  const firstAttendanceKey = `${user?.id}:${eventId}:${event?.started_at ?? ""}:${attendanceUserIds}`;
   useEffect(() => {
     let active = true;
-    setFirstAttendance(null);
-    setFirstAttendanceError("");
-    if (!user || !event?.started_at) return;
+    if (!user?.id || !event?.started_at) return;
     void loadFirstAttendanceIds(supabase, JSON.parse(attendanceUserIds), event.started_at)
-      .then(ids => { if (active) setFirstAttendance({ key: firstAttendanceKey, ids }); })
-      .catch(() => { if (active) setFirstAttendanceError("첫 참가 정보를 불러오지 못해 이름을 기본 색으로 표시합니다. 새로고침해 주세요."); });
+      .then(ids => { if (active) { setFailedAttendanceKey(""); setFirstAttendance({ key: firstAttendanceKey, ids }); } })
+      .catch(() => { if (active) { setFirstAttendance(null); setFailedAttendanceKey(firstAttendanceKey); } });
     return () => { active = false; };
   }, [supabase, user?.id, event?.started_at, attendanceUserIds, firstAttendanceKey]);
   const [birthdays, setBirthdays] = useState<{ key: string; labels: Record<string, string> } | null>(null);
@@ -217,7 +215,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
     is_first_attendance: p.attendance_status === "PRESENT" && firstAttendance?.key === firstAttendanceKey && firstAttendance.ids.has(p.user_id),
   })), [participants, firstAttendance, firstAttendanceKey, birthdays, isOwner]);
 
-  async function loadParticipants() {
+  const loadParticipants = useCallback(async () => {
     const { data: participantData, error: participantError } = await supabase
       .from("event_participants")
       .select(
@@ -265,9 +263,9 @@ function EventDetailPage({ eventId }: { eventId: string }) {
         profile: profileMap.get(participant.user_id) ?? null,
       })),
     );
-  }
+  }, [supabase, eventId]);
 
-  async function loadWaitlist() {
+  const loadWaitlist = useCallback(async () => {
     const { data, error } = await supabase
       .from("event_waitlist")
       .select("id, user_id, joined_at")
@@ -305,11 +303,11 @@ function EventDetailPage({ eventId }: { eventId: string }) {
         profile: profileMap.get(row.user_id) ?? null,
       })),
     );
-  }
+  }, [supabase, eventId]);
 
-  async function reloadParticipation() {
+  const reloadParticipation = useCallback(async () => {
     await Promise.all([loadParticipants(), loadWaitlist()]);
-  }
+  }, [loadParticipants, loadWaitlist]);
 
   useEffect(() => {
     let isMounted = true;
@@ -395,7 +393,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [eventId, supabase]);
+  }, [eventId, supabase, reloadParticipation]);
 
   const isJoined = participants.some(
     (participant) => participant.user_id === user?.id,
@@ -417,32 +415,56 @@ function EventDetailPage({ eventId }: { eventId: string }) {
     siteRole === "ADMIN" ||
     (siteRole === "RULE_MASTER" && isCreator);
 
-  const status = event ? getEventStatus(event) : "";
+  const now = new Date();
+  const status = event ? getEventStatus(event, now) : "";
   const isEnded = status === "종료";
   const isClosed = event?.event_status === "CLOSED";
   const isCancelled = event?.event_status === "CANCELLED";
-  const isUpcoming = event ? new Date(event.started_at).getTime() > Date.now() : false;
+  const isUpcoming = event ? new Date(event.started_at) > now : false;
   const isLocked = isClosed || isCancelled;
   const participationFee = event?.participation_fee ?? (event?.event_kind === "MURDER_MYSTERY" ? 13000 : ["BOARDGAME", "CLOCKTOWER", "HOLDEM"].includes(event?.event_kind ?? "") ? 10000 : 0);
   const playerCount = participants.filter(p => event?.event_kind !== "MURDER_MYSTERY" || (p.participation_role === "PLAYER" && !p.gm_pending)).length;
   const isAtCapacity = Boolean(event?.max_participants !== null && playerCount >= (event?.max_participants ?? 0));
   const [benefit, setBenefit] = useState<{ key: string; eligible: boolean; applied: boolean } | null>(null);
-  const benefitKey = [eventId, user?.id, isJoined, isWaitlisted, isAtCapacity, event?.started_at].join(":");
+  const [award, setAward] = useState<{ key: string; place: number; allowance: number | null; used: number; eligible: boolean; applied: boolean } | null>(null);
+  const [benefitVersion, setBenefitVersion] = useState(0);
+  const benefitKey = [eventId, user?.id, isJoined, isWaitlisted, isAtCapacity, event?.started_at, event?.event_status, benefitVersion].join(":");
   useEffect(() => {
     if (!user || event?.event_kind !== "BOARDGAME" || isCancelled || isEnded) return;
     let active = true;
     const refresh = async () => {
-      const { data } = await supabase.rpc("my_birthday_benefit", { p_event_id: eventId });
-      if (active) setBenefit(data ? { key: benefitKey, eligible: data.eligible, applied: data.applied } : null);
+      const [{ data }, prize] = await Promise.all([
+        supabase.rpc("my_birthday_benefit", { p_event_id: eventId }),
+        supabase.rpc("my_challengers_benefit", { p_event_id: eventId }),
+      ]);
+      if (!active) return;
+      setBenefit(data ? { key: benefitKey, eligible: data.eligible, applied: data.applied } : null);
+      if (!prize.error) setAward(prize.data ? { ...prize.data, key: benefitKey } : null);
     };
     void refresh();
     window.addEventListener("focus", refresh);
     return () => { active = false; window.removeEventListener("focus", refresh); };
   }, [benefitKey, eventId, user, event?.event_kind, isCancelled, isEnded, supabase]);
   const birthdayApplied = benefit?.key === benefitKey && benefit.applied;
+  const prize = award?.key === benefitKey ? award : null;
+  const balance = !prize ? "" : prize.allowance === null ? "1월 무제한"
+    : `${prize.used}회 사용 · ${Math.max(0, prize.allowance - prize.used)}/${prize.allowance}회 남음`;
+  const awardButton = prize && !isEnded && !isCancelled && (isUpcoming || prize.applied) ? (
+    prize.eligible && !isJoined && !isWaitlisted && !isAtCapacity && !isLocked && isUpcoming ?
+      <button type="button" disabled={isActionLoading} onClick={() => {
+        setFreeJoin("challengers");
+        setJoinDialogOpen(true);
+      }} className="w-full rounded-2xl border border-emerald-300/50 bg-emerald-400/10 px-3 py-2 font-bold text-emerald-300 disabled:opacity-50">
+        🏆 오토배틀 챌린저스 {prize.place}등 무료참여
+        <span className="block text-sm">{balance}</span>
+      </button> :
+      <p className="w-full text-center text-sm font-bold text-emerald-300">
+        🏆 {prize.applied ? "대회 무료참여 적용" : "대회 혜택"} · {balance}
+      </p>
+  ) : null;
   const birthdayButton = benefit?.key === benefitKey && benefit.eligible && !isJoined && !isWaitlisted && !isAtCapacity && !isLocked && !isEnded && isUpcoming ? (
     <button type="button" disabled={isActionLoading} onClick={() => {
-      setBirthdayJoin(true);
+      setFreeJoin("birthday");
       setJoinDialogOpen(true);
     }} className="min-h-12 w-full rounded-2xl border border-amber-300/50 bg-amber-400/10 px-5 font-bold text-amber-300 disabled:opacity-50">🎂 생일자 무료참여</button>
   ) : null;
@@ -460,7 +482,6 @@ function EventDetailPage({ eventId }: { eventId: string }) {
   }
 
   async function handleJoin(choice: ArrivalChoice) {
-    const birthday = birthdayJoin;
     if (!user) {
       alert("이벤트에 참가하려면 먼저 로그인해 주세요.");
       return;
@@ -469,15 +490,19 @@ function EventDetailPage({ eventId }: { eventId: string }) {
     setIsActionLoading(true);
 
     const { data, error } = await supabase.rpc(
-      birthday ? "join_birthday_event" : choice.halfNightPart ? "join_half_night_event" : choice.partyGm ? "join_event_party_gm" : "join_event_with_arrival",
+      freeJoin === "challengers" ? "join_challengers_event" : freeJoin === "birthday" ? "join_birthday_event" : choice.halfNightPart ? "join_half_night_event" : choice.partyGm ? "join_event_party_gm" : "join_event_with_arrival",
       {
         p_event_id: eventId,
-        ...(birthday ? { p_arrival_at: choice.arrivalAt } : choice.halfNightPart ? { p_part: choice.halfNightPart } : choice.partyGm ? {} : { p_arrival_at: choice.arrivalAt, p_arrival_mode: choice.mode }),
+        ...(freeJoin ? { p_arrival_at: choice.arrivalAt } : choice.halfNightPart ? { p_part: choice.halfNightPart } : choice.partyGm ? {} : { p_arrival_at: choice.arrivalAt, p_arrival_mode: choice.mode }),
       },
     );
 
     if (error) {
       console.error("이벤트 참가 오류:", error);
+      if (freeJoin) {
+        setJoinDialogOpen(false);
+        setBenefitVersion(v => v + 1);
+      }
       alert(`참가 신청에 실패했습니다: ${error.message}`);
       setIsActionLoading(false);
       return;
@@ -500,7 +525,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
 
   function openJoinDialog() {
     if (!user) return;
-    setBirthdayJoin(false);
+    setFreeJoin(null);
     setJoinDialogOpen(true);
   }
 
@@ -514,8 +539,8 @@ function EventDetailPage({ eventId }: { eventId: string }) {
       return;
     }
 
-    if (birthdayApplied) {
-      if (!window.confirm("생일 무료 참가를 취소할까요? 모임 시작 전이면 혜택이 돌아와요.")) return;
+    if (birthdayApplied || prize?.applied) {
+      if (!window.confirm(`${birthdayApplied ? "생일" : "대회"} 무료 참가를 취소할까요? 모임 시작 전이면 혜택이 돌아와요.`)) return;
       setIsActionLoading(true);
       const { error } = await supabase.rpc("leave_event_with_refund", { p_event_id: eventId, p_method: "NONE" });
       if (error) alert(error.message);
@@ -623,6 +648,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                   )}
 
                   {birthdayApplied && isJoined && <span className="text-sm font-bold text-amber-300">🎂 생일 무료참여 적용 · 입금 불필요</span>}
+                  {(isJoined || isWaitlisted) && awardButton}
                   {!user ? (
                     <Link
                       href="/login"
@@ -648,6 +674,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                   ) : (
                     <div className="flex flex-col gap-2">
                     {birthdayButton}
+                    {awardButton}
                     <button
                       type="button"
                       onClick={openJoinDialog}
@@ -948,7 +975,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
 
 
 
-              {firstAttendanceError && (canManageAttendance || event.event_kind === "BOARDGAME") && <p role="alert" className="text-sm text-amber-300">{firstAttendanceError}</p>}
+              {failedAttendanceKey === firstAttendanceKey && (canManageAttendance || event.event_kind === "BOARDGAME") && <p role="alert" className="text-sm text-amber-300">첫 참가 정보를 불러오지 못해 이름을 기본 색으로 표시합니다. 새로고침해 주세요.</p>}
               {canManageAttendance && (
                   <AttendanceManager
                     eventId={eventId}
@@ -1099,7 +1126,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
             </aside>
           </section>
 
-          <div className="mx-auto max-w-7xl px-5 pb-28 sm:px-6">
+          <div className="mx-auto max-w-7xl px-5 pb-28 sm:px-6" style={{ paddingBottom: awardButton ? (birthdayButton ? 300 : 232) : undefined }}>
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
               <EventCommentSection
                 eventId={eventId}
@@ -1115,6 +1142,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                 <div className="min-w-0 flex-1"><p className="truncate text-base font-black sm:text-xl">{event.title}</p></div>
                 <div className="flex flex-col gap-2">
                 {birthdayButton}
+                {awardButton}
                 {!user ? <Link href="/login" className="flex min-h-14 w-full items-center justify-center rounded-2xl bg-amber-400 px-10 text-base font-black text-zinc-950 sm:w-[360px]">로그인 후 참가</Link>
                   : isJoined || isWaitlisted ? <button type="button" onClick={handleCancelJoin} disabled={isActionLoading || isCreator} className="min-h-14 w-full rounded-2xl border border-white/15 px-10 text-base font-bold text-zinc-200 disabled:opacity-50 sm:w-[360px]">{isCreator ? "생성자 참가 중" : isWaitlisted ? "대기 신청 취소" : "이벤트 나가기"}</button>
                   : <button type="button" onClick={openJoinDialog} disabled={isActionLoading} className="min-h-14 w-full rounded-2xl bg-amber-400 px-10 text-base font-black text-zinc-950 disabled:opacity-50 sm:w-[360px]">{isAtCapacity ? "대기 신청" : "참가 신청"}</button>}
@@ -1124,7 +1152,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
           )}
 
           {leaveDialogOpen && user && <EventLeaveRefundDialog eventId={eventId} userId={user.id} onClose={() => setLeaveDialogOpen(false)} onLeft={reloadParticipation} />}
-      {joinDialogOpen && <EventJoinPaymentDialog birthday={birthdayJoin} eventTitle={event.title} isHalfNight={event.is_half_night} participationFee={participationFee} eventKind={event.event_kind} startedAt={event.started_at} endedAt={event.ended_at} waitlisted={isAtCapacity} busy={isActionLoading} onClose={() => setJoinDialogOpen(false)} onConfirm={handleJoin} />}
+      {joinDialogOpen && <EventJoinPaymentDialog birthday={freeJoin === "birthday"} challengers={freeJoin === "challengers" ? balance : undefined} eventTitle={event.title} isHalfNight={event.is_half_night} participationFee={participationFee} eventKind={event.event_kind} startedAt={event.started_at} endedAt={event.ended_at} waitlisted={isAtCapacity} busy={isActionLoading} onClose={() => setJoinDialogOpen(false)} onConfirm={handleJoin} />}
         </>
       )}
     </main>

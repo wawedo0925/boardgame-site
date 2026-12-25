@@ -73,5 +73,6 @@ async function run() {
   await assert.rejects(join(5));
   assert.equal((await status(5)).used,true);
   console.log("PASS birthday benefit");
+  await require('./challengers-awards.cjs')(db,id);
 }
 run().catch(e=>{console.error(e.message,e.stack);process.exitCode=1}).finally(()=>db.close());
