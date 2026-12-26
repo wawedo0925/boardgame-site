@@ -57,7 +57,6 @@ type ParticipantRow = {
   half_night_part: HalfNightPart | null;
   id: string;
   user_id: string;
-  joined_at: string;
   attendance_status: AttendanceStatus;
   attendance_checked_at: string | null;
   gm_pending: boolean;
@@ -221,7 +220,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
     const { data: participantData, error: participantError } = await supabase
       .from("event_participants")
       .select(
-        "id, user_id, half_night_part, joined_at, attendance_status, attendance_checked_at, participation_role, gm_pending, repeat_override, game_preference, game_preference_updated_at",
+        "id, user_id, half_night_part, attendance_status, attendance_checked_at, participation_role, gm_pending, repeat_override, game_preference, game_preference_updated_at",
       )
       .eq("event_id", eventId)
       .order("joined_at", { ascending: true });
@@ -967,6 +966,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
               {failedAttendanceKey === firstAttendanceKey && (canManageAttendance || event.event_kind === "BOARDGAME") && <p role="alert" className="text-sm text-amber-300">첫 참가 정보를 불러오지 못해 이름을 기본 색으로 표시합니다. 새로고침해 주세요.</p>}
               {canManageAttendance && (
                   <AttendanceManager
+                    canViewJoinTime={isOwner}
                     eventId={eventId}
                     participants={highlightedParticipants}
                     canManage

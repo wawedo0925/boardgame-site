@@ -9,6 +9,65 @@ import { sortAttendanceParticipants } from "@/lib/events/attendance-order";
 
 import { attendanceBirthYear, loadNameTags, NAME_TAG_LOAD_ERROR } from "@/lib/member-name-tags";
 
+import { useRef } from "react";
+
+function formatJoinTime(iso: string) {
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
+function JoinTimeDialog({ eventId, participant, onClose }: {
+  eventId: string; participant: EventParticipant; onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [times, setTimes] = useState<{ first: string; current: string } | null>(null);
+  const [error, setError] = useState("");
+  const year = attendanceBirthYear(participant.profile?.birth_year);
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    const controller = new AbortController();
+    async function load() {
+      const { data, error } = await createClient().rpc("owner_event_join_time", {
+        p_event_id: eventId, p_user_id: participant.user_id,
+      }).abortSignal(controller.signal).maybeSingle<{ first_applied_at: string; registered_at: string }>();
+      if (controller.signal.aborted) return;
+      if (error || !data?.first_applied_at || !data.registered_at) {
+        setError("참가 신청 시각을 확인할 수 없어요. 명단을 새로고침해 주세요.");
+        return;
+      }
+      setTimes({ first: data.first_applied_at, current: data.registered_at });
+    }
+    void load();
+    return () => { controller.abort(); element.close(); };
+  }, [eventId, participant.user_id]);
+
+  const different = times && Date.parse(times.first) !== Date.parse(times.current);
+  return (
+    <dialog ref={dialog} onCancel={onClose} aria-labelledby="join-time-title"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 m-auto w-[min(22rem,90vw)] rounded-3xl border border-emerald-400/25 bg-zinc-950 p-0 text-white shadow-xl backdrop:bg-black/75">
+      <div className="p-6">
+        <p className="text-sm font-semibold text-emerald-300">참가 신청 시각 · 한국 시간</p>
+        <h3 id="join-time-title" className="mt-2 break-words text-xl font-bold">{participant.profile?.activity_name || "멤버"} <span className="text-base text-zinc-400">{year}</span></h3>
+        <div role="status" className="mt-4 rounded-2xl bg-white/5 p-4 tabular-nums">
+          {times ? <>
+            {different && <p className="mb-1 text-xs text-zinc-400">최초 신청 (대기 포함)</p>}
+            <time dateTime={times.first}>{formatJoinTime(times.first)}</time>
+            {different && <>
+              <p className="mt-4 mb-1 text-xs text-zinc-400">현재 참가 등록</p>
+              <time dateTime={times.current}>{formatJoinTime(times.current)}</time>
+            </>}
+          </> : error || "신청 시각을 불러오는 중…"}
+        </div>
+        <button type="button" className="mt-5 w-full rounded-xl bg-emerald-400 py-3 font-bold text-zinc-950" onClick={onClose}>닫기</button>
+      </div>
+    </dialog>
+  );
+}
+
 const STATUS: Record<
   AttendanceStatus,
   { label: string; className: string }
@@ -35,16 +94,20 @@ export default function AttendanceManager({
   participants,
   canManage,
   isClosed = false,
+  canViewJoinTime = false,
   onChanged,
 }: {
   eventId: string;
   participants: EventParticipant[];
   canManage: boolean;
   isClosed?: boolean;
+  canViewJoinTime?: boolean;
   onChanged: () => Promise<void> | void;
 }) {
   const supabase = useMemo(() => createClient(), []);
 
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = canViewJoinTime && participants.find(p => p.user_id === selectedId);
   const [expanded, setExpanded] = useState(false);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [allBusy, setAllBusy] = useState(false);
@@ -179,6 +242,7 @@ export default function AttendanceManager({
 
   return (
     <section className="rounded-3xl border border-emerald-400/20 bg-emerald-400/[0.035] p-5 text-white sm:p-7">
+      {selected && <JoinTimeDialog key={selected.id} eventId={eventId} participant={selected} onClose={() => setSelectedId(null)} />}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-emerald-300">
@@ -257,6 +321,7 @@ export default function AttendanceManager({
         !isClosed &&
         participants.length > 0 && (
           <div className="mt-5 border-t border-white/10 pt-5">
+            {canViewJoinTime && <p className="mb-3 text-xs text-emerald-300">이름을 누르면 참가 신청 시각을 볼 수 있어요.</p>}
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
               {sortedParticipants.map((participant) => {
                 const current =
@@ -265,6 +330,12 @@ export default function AttendanceManager({
                 const name =
                   participant.profile?.activity_name?.trim() ||
                   "멤버";
+
+                const identity = <>
+                  <span className={participant.birthday_label ? "text-pink-300" : participant.is_first_attendance ? "text-sky-400" : undefined} title={participant.birthday_label ? "생일자 참여" : participant.is_first_attendance ? "첫 참가일" : undefined}>{name}</span>
+                  {attendanceBirthYear(participant.profile?.birth_year) && <span className="ml-1 text-sm text-zinc-400 sm:text-base">{attendanceBirthYear(participant.profile?.birth_year)}</span>}
+                  {nameTags.get(participant.user_id) && <span className="ml-1" role="img" aria-label="이름표 있음" title="이름표 있음">❤️</span>}
+                </>;
 
                 const isBusy =
                   busyUserId === participant.user_id;
@@ -279,9 +350,13 @@ export default function AttendanceManager({
                         className="min-w-0 break-all text-center text-base font-semibold text-zinc-200 sm:text-left sm:text-lg"
                         title={name}
                       >
-                        <span className={participant.birthday_label ? "text-pink-300" : participant.is_first_attendance ? "text-sky-400" : undefined} title={participant.birthday_label ? "생일자 참여" : participant.is_first_attendance ? "첫 참가일" : undefined}>{name}</span>
-                        {attendanceBirthYear(participant.profile?.birth_year) && <span className="ml-1 text-sm text-zinc-400 sm:text-base">{attendanceBirthYear(participant.profile?.birth_year)}</span>}
-                        {nameTags.get(participant.user_id) && <span className="ml-1" role="img" aria-label="이름표 있음" title="이름표 있음">❤️</span>}
+                        {canViewJoinTime ? (
+                          <button type="button" aria-haspopup="dialog" aria-label={`${name} ${attendanceBirthYear(participant.profile?.birth_year) || ""} 참가 신청 시각 보기`}
+                            onClick={() => setSelectedId(participant.user_id)}
+                            className="cursor-pointer rounded py-1 text-inherit hover:text-emerald-300 focus-visible:outline-emerald-300">
+                            {identity}
+                          </button>
+                        ) : identity}
                         {halfNightPartLabel(participant.half_night_part) && <small className="block text-[10px] leading-3 text-indigo-300">{halfNightPartLabel(participant.half_night_part)}</small>}
                         {participant.birthday_label && <small className="block text-[10px] leading-3 text-pink-300">{participant.birthday_label}</small>}
                         {participant.arrival_at && <small className="block text-[10px] leading-3 text-sky-300">{arrivalTimeLabel(participant.arrival_at)}</small>}
