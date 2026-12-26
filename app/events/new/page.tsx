@@ -15,6 +15,8 @@ import {
   MURDER_MYSTERY_EVENT_DESCRIPTION_PRESET,
 } from "@/lib/events/guide";
 
+import SplitEventFields from "@/components/events/SplitEventFields";
+import { defaultTimes, splitTimes } from "@/lib/events/half-night";
 import { HALF_NIGHT_DESCRIPTION, halfNightTitle } from "@/lib/events/half-night";
 
 import { PARTY_DAY_TITLE, PARTY_DAY_DESCRIPTION } from "@/lib/events/party-day";
@@ -94,6 +96,8 @@ export default function NewEventPage() {
   const supabase = useMemo(() => createClient(), []);
 
   const [user, setUser] = useState<User | null>(null);
+  const [times, setTimes] = useState(defaultTimes);
+  const [custom, setCustom] = useState<string | null>(null);
   const [form, setForm] = useState<EventForm>(initialForm);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -165,6 +169,10 @@ export default function NewEventPage() {
       return;
     }
     if (eventKind === "HALF_NIGHT") {
+      if (form.eventKind === eventKind) return;
+      setCustom(null);
+      const start = form.startTime || defaultTimes.start;
+      setTimes({start, second: addHoursToTime(start, 3), end: addHoursToTime(start, 6)});
       setForm(current => ({ ...current, eventKind, title: "[반나잇]", endTime: addHoursToTime(current.startTime, 6), participationFee: "20000", recurrence: "NONE", description: HALF_NIGHT_DESCRIPTION, maxParticipants: "" }));
       return;
     }
@@ -240,7 +248,7 @@ export default function NewEventPage() {
     }
 
     const selectedMystery = murderMysteries.find((work) => work.id === form.murderMysteryId);
-    const title = form.eventKind === "HALF_NIGHT" ? halfNightTitle(form.date) : form.eventKind === "MURDER_MYSTERY" && selectedMystery
+    const title = form.eventKind === "HALF_NIGHT" ? (custom ?? halfNightTitle(form.date)).trim() : form.eventKind === "MURDER_MYSTERY" && selectedMystery
       ? `[머미] ${selectedMystery.title}`
       : form.eventKind === "CLOCKTOWER" && form.clocktowerDifficulty
         ? `[시계탑] ${form.clocktowerDifficulty}`
@@ -278,13 +286,15 @@ export default function NewEventPage() {
       return;
     }
 
-    if (!form.startTime) {
+    const split = form.eventKind === "HALF_NIGHT" ? splitTimes(form.date, times) : null;
+    if (form.eventKind === "HALF_NIGHT" && !split) { setErrorMessage("1부 시작, 2부 시작, 종료 시간을 확인해 주세요."); return; }
+    if (!split && !form.startTime) {
       setErrorMessage("시작 시간을 선택해 주세요.");
       return;
     }
 
-    const startedAt = toLocalDateTime(form.date, form.startTime);
-    let endedAt = form.endTime
+    const startedAt = split ? new Date(split.started_at) : toLocalDateTime(form.date, form.startTime);
+    let endedAt = split ? new Date(split.ended_at) : form.endTime
       ? toLocalDateTime(form.date, form.endTime)
       : null;
 
@@ -364,6 +374,7 @@ export default function NewEventPage() {
         created_by: user.id,
         max_participants: maxParticipants,
         event_kind: form.eventKind === "HALF_NIGHT" ? "BOARDGAME" : form.eventKind,
+        ...(split && { second_started_at: split.second_started_at, half_night_custom: custom !== null }),
         is_half_night: form.eventKind === "HALF_NIGHT",
         murder_mystery_id: form.eventKind === "MURDER_MYSTERY" ? form.murderMysteryId : null,
         participation_fee: participationFee,
@@ -454,7 +465,7 @@ export default function NewEventPage() {
               </div>
 
               {form.eventKind === "PARTY_DAY" && <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm leading-7"><strong>{PARTY_DAY_TITLE}</strong><p>기존 팟 데이와 Vol.번호가 이어집니다. 생성자는 자동 참가되지 않아요.</p><p>오픈채팅에서 팟 참여 후 홈페이지 신청 · 일반 멤버가 만든 팟 성사 시 개설자 무료</p></div>}
-              {form.eventKind === "HALF_NIGHT" && <div className="rounded-2xl border border-indigo-400/30 bg-indigo-400/10 p-5"><p className="font-bold text-indigo-200">{halfNightTitle(form.date)} · Vol.번호 자동 부여</p><p className="mt-2 text-sm leading-7">총 6시간 · 1부 3시간 + 2부 3시간<br/>모두 참여 20,000원 · 한 부만 참여 10,000원<br/>금요일은 불금, 토요일은 불토로 등록되며 Vol.5부터 이어집니다.</p></div>}
+              {form.eventKind === "HALF_NIGHT" && <SplitEventFields date={form.date} min={getMinimumDate()} onDate={date => updateForm("date",date)} times={times} onTimes={setTimes} custom={custom} onCustom={setCustom} />}
               {form.eventKind === "MURDER_MYSTERY" && <div className="grid min-w-0 grid-cols-1 gap-4 rounded-2xl border border-red-400/20 bg-red-400/[0.04] p-4">
                 <label className="grid min-w-0 grid-cols-1 gap-2"><span className="text-sm font-semibold text-red-200">진행 작품 *</span><select value={form.murderMysteryId} onChange={e => selectMurderMystery(e.target.value)} className="rounded-xl border border-white/10 bg-zinc-900 px-4 py-3"><option value="">작품을 선택하세요</option>{murderMysteries.map(work => <option key={work.id} value={work.id}>{work.title} ({work.min_players ?? "?"}~{work.max_players ?? "?"}명)</option>)}</select></label>
                 {form.title && <div className="rounded-xl border border-red-400/20 bg-black/10 px-4 py-3"><p className="text-xs text-zinc-500">자동 생성 제목</p><p className="mt-1 break-words font-bold text-red-200">{form.title}</p></div>}
@@ -489,7 +500,7 @@ export default function NewEventPage() {
                 </span>
               </label>}
 
-              <div className="grid gap-6 md:grid-cols-3">
+              {form.eventKind !== "HALF_NIGHT" && <div className="grid gap-6 md:grid-cols-3">
                 <label className="grid gap-3">
                   <span className="text-sm font-semibold text-zinc-200">
                     날짜 <span className="text-amber-400">*</span>
@@ -524,7 +535,7 @@ export default function NewEventPage() {
 
                   <input
                     type="time"
-                    disabled={form.eventKind === "HALF_NIGHT" || form.eventKind === "PARTY_DAY"}
+                    disabled={form.eventKind === "PARTY_DAY"}
                     value={form.endTime}
                     onChange={(event) =>
                       updateForm("endTime", event.target.value)
@@ -532,7 +543,7 @@ export default function NewEventPage() {
                     className="rounded-2xl border border-white/10 bg-zinc-900 px-4 py-3.5 text-zinc-200 outline-none transition focus:border-amber-400/60"
                   />
                 </label>
-              </div>
+              </div>}
 
               <label className="grid gap-3">
                 <span className="text-sm font-semibold text-zinc-200">

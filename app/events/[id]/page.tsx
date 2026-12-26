@@ -30,10 +30,12 @@ import { formatEventLocation } from "@/lib/events/location";
 import { loadFirstAttendanceIds } from "@/lib/events/first-attendance";
 import { CLOCKTOWER_EVENT_DESCRIPTION_PRESET, HOLDEM_EVENT_DESCRIPTION_PRESET } from "@/lib/events/guide";
 
-import { HALF_NIGHT_DESCRIPTION, halfNightPartLabel, type HalfNightPart } from "@/lib/events/half-night";
+import { halfNightNotes, scheduleText, halfNightPartLabel, type HalfNightPart } from "@/lib/events/half-night";
 
 type EventRow = {
   is_half_night: boolean;
+  second_started_at: string | null;
+  half_night_custom: boolean;
   id: string;
   title: string;
   short_code: string | null;
@@ -327,7 +329,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
         supabase
           .from("events")
           .select(
-            "id, title, is_half_night, short_code, started_at, ended_at, location, description, created_by, created_at, event_status, closed_at, max_participants, event_kind, murder_mystery_id, participation_fee",
+            "id, title, is_half_night, second_started_at, half_night_custom, short_code, started_at, ended_at, location, description, created_by, created_at, event_status, closed_at, max_participants, event_kind, murder_mystery_id, participation_fee",
           )
           .eq("id", eventId)
           .maybeSingle(),
@@ -691,7 +693,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                             ? "처리 중..."
                             : isAtCapacity
                               ? "대기 신청"
-                              : event.is_half_night ? "반나잇 참가 · 1부/2부 선택" : `이벤트 참가 · ${participationFee === 0 ? "무료" : `${participationFee.toLocaleString("ko-KR")}원`}`}
+                              : event.is_half_night ? (event.half_night_custom ? "참가 · 1부/2부 선택" : "반나잇 참가 · 1부/2부 선택") : `이벤트 참가 · ${participationFee === 0 ? "무료" : `${participationFee.toLocaleString("ko-KR")}원`}`}
                     </button>
                     </div>
                   )}
@@ -779,7 +781,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                   </button>
                 </div>
 
-                {guideOpen && event.is_half_night ? <div className="mt-6 whitespace-pre-line text-sm leading-8 text-zinc-300">{event.description || HALF_NIGHT_DESCRIPTION}</div> : guideOpen && event.event_kind === "HOLDEM" ? <div className="mt-6 whitespace-pre-line rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.04] px-5 py-5 text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">{event.description?.trim() || HOLDEM_EVENT_DESCRIPTION_PRESET}</div> : guideOpen && event.event_kind === "CLOCKTOWER" ? (
+                {guideOpen && event.is_half_night ? <div className="mt-6 whitespace-pre-line text-sm leading-8 text-zinc-300"><p className="mb-3 font-semibold text-indigo-200">{scheduleText(event)}</p>{halfNightNotes(event.description)}</div> : guideOpen && event.event_kind === "HOLDEM" ? <div className="mt-6 whitespace-pre-line rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.04] px-5 py-5 text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">{event.description?.trim() || HOLDEM_EVENT_DESCRIPTION_PRESET}</div> : guideOpen && event.event_kind === "CLOCKTOWER" ? (
                   <div className="mt-6 whitespace-pre-line rounded-2xl border border-violet-400/20 bg-violet-400/[0.04] px-5 py-5 text-sm leading-7 text-zinc-300 sm:text-base sm:leading-8">
                     {event.description?.trim() || CLOCKTOWER_EVENT_DESCRIPTION_PRESET}
                   </div>
@@ -870,7 +872,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                 ) : (
                   <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-4 text-sm leading-6 text-zinc-400">
                     {event.is_half_night
-                      ? "🌙 총 6시간 · 1부·2부 모두 20,000원 · 한 부만 10,000원 · 2부는 시작 3시간 후"
+                      ? <p className="whitespace-pre-line">{scheduleText(event)}<br/>모두 20,000원 · 한 부만 10,000원</p>
                       : event.event_kind === "BOARDGAME" && event.title.startsWith("[팟 데이]")
                       ? "🎲 팟 참가자만 입장 · 카카오톡 오픈채팅에서 팟 참여 후 홈페이지 신청 · 일반 멤버가 만든 팟 성사 시 팟 개설자 무료"
                       : event.event_kind === "MURDER_MYSTERY"
@@ -1139,7 +1141,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
           )}
 
           {leaveDialogOpen && user && <EventLeaveRefundDialog eventId={eventId} userId={user.id} onClose={() => setLeaveDialogOpen(false)} onLeft={reloadParticipation} />}
-      {joinDialogOpen && <EventJoinPaymentDialog birthday={freeJoin === "birthday"} challengers={freeJoin === "challengers" ? balance : undefined} eventTitle={event.title} isHalfNight={event.is_half_night} participationFee={participationFee} eventKind={event.event_kind} startedAt={event.started_at} endedAt={event.ended_at} waitlisted={isAtCapacity} busy={isActionLoading} onClose={() => setJoinDialogOpen(false)} onConfirm={handleJoin} />}
+      {joinDialogOpen && <EventJoinPaymentDialog birthday={freeJoin === "birthday"} challengers={freeJoin === "challengers" ? balance : undefined} eventTitle={event.title} isHalfNight={event.is_half_night} secondAt={event.second_started_at} participationFee={participationFee} eventKind={event.event_kind} startedAt={event.started_at} endedAt={event.ended_at} waitlisted={isAtCapacity} busy={isActionLoading} onClose={() => setJoinDialogOpen(false)} onConfirm={handleJoin} />}
         </>
       )}
     </main>

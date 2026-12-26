@@ -2,17 +2,16 @@
 
 import { halfNightSchedule, type HalfNightPart } from "@/lib/events/half-night";
 
-export default function HalfNightJoinDialog({ title, startedAt, busy, waitlisted, onClose, onSelect }: {
-  title: string; startedAt: string; busy: boolean; waitlisted: boolean;
+export default function HalfNightJoinDialog({ title, startedAt, secondAt, endedAt, busy, waitlisted, onClose, onSelect }: {
+  title: string; startedAt: string; secondAt?: string | null; endedAt: string | null; busy: boolean; waitlisted: boolean;
   onClose: () => void; onSelect: (part: HalfNightPart) => void;
 }) {
-  const schedule = halfNightSchedule(startedAt);
+  const schedule = halfNightSchedule(startedAt, secondAt, endedAt);
   return <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="half-night-join-title">
     <section className="max-h-[94dvh] w-full overflow-y-auto rounded-t-3xl border border-indigo-400/30 bg-zinc-950 p-6 text-white sm:max-w-lg sm:rounded-3xl">
-      <h2 id="half-night-join-title" className="text-2xl font-black">반나잇 참가 안내</h2>
+      <h2 id="half-night-join-title" className="text-2xl font-black">1부·2부 참가 안내</h2>
       <p className="mt-2 text-sm text-zinc-400">{title}</p>
       <div className="mt-5 rounded-2xl bg-indigo-400/10 p-4 text-sm leading-7">
-        <p>총 6시간 · 1부와 2부는 각각 3시간입니다.</p>
         <p>1부: {schedule.first}</p><p>2부: {schedule.second}</p>
         <p className="mt-3 font-bold text-indigo-200">모두 참여 20,000원 / 한 부만 참여 10,000원</p>
       </div>

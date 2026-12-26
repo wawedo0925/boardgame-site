@@ -15,6 +15,7 @@ export default function EventJoinPaymentDialog({
   eventTitle,
   participationFee,
   eventKind,
+  secondAt,
   startedAt,
   endedAt,
   waitlisted,
@@ -28,6 +29,7 @@ export default function EventJoinPaymentDialog({
   eventTitle: string;
   participationFee: number;
   eventKind: "BOARDGAME" | "MURDER_MYSTERY" | "CLOCKTOWER" | "HOLDEM" | "GENERAL";
+  secondAt?: string | null;
   startedAt: string;
   endedAt: string | null;
   waitlisted: boolean;
@@ -72,7 +74,7 @@ export default function EventJoinPaymentDialog({
     setTime(seoulDateTime(bounds.initial)); setStep("time");
   }
 
-  if (isHalfNight) return <HalfNightJoinDialog title={eventTitle} startedAt={startedAt} busy={busy} waitlisted={waitlisted} onClose={onClose} onSelect={halfNightPart => void onConfirm({ arrivalAt: null, mode: "NORMAL", halfNightPart })} />;
+  if (isHalfNight) return <HalfNightJoinDialog secondAt={secondAt} endedAt={endedAt} title={eventTitle} startedAt={startedAt} busy={busy} waitlisted={waitlisted} onClose={onClose} onSelect={halfNightPart => void onConfirm({ arrivalAt: null, mode: "NORMAL", halfNightPart })} />;
 
   if (!showMurderNotice && step !== "payment") return <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="late-arrival-title">
     <section className="max-h-[94dvh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-zinc-950 p-6 text-white sm:max-w-lg sm:rounded-3xl">
