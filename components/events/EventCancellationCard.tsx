@@ -10,15 +10,21 @@ type Props = {
   eventId: string;
   eventTitle: string;
   isCancelled: boolean;
+  canEdit: boolean;
+  preserveRecords: boolean;
+  isEnded: boolean;
   canCancel: boolean;
   canDelete: boolean;
-  onChanged: (cancelled: boolean) => void;
+  onChanged: () => void;
 };
 
 export default function EventCancellationCard({
   eventId,
   eventTitle,
   isCancelled,
+  canEdit,
+  preserveRecords,
+  isEnded,
   canCancel,
   canDelete,
   onChanged,
@@ -32,7 +38,9 @@ export default function EventCancellationCard({
 
   async function cancelEvent() {
     if (isCancelled) return;
-    const message = "이 이벤트를 취소할까요? 참가자와 대기자에게 알림을 보낸 뒤 참가·대기·조 편성·플레이 기록을 삭제합니다. 이 작업은 되돌릴 수 없습니다.";
+    const message = preserveRecords
+      ? `“${eventTitle}” 일정을 취소할까요? 참가·조 편성·플레이 기록은 유지됩니다. ${isEnded ? "종료된 일정이라 알림은 보내지 않습니다." : "참가자와 대기자에게 알림을 보냅니다."} 취소 후 다시 열 수 없습니다.`
+      : "이 이벤트를 취소할까요? 참가자와 대기자에게 알림을 보낸 뒤 참가·대기·조 편성·플레이 기록을 삭제합니다. 이 작업은 되돌릴 수 없습니다.";
     if (!window.confirm(message)) return;
 
     setBusy(true);
@@ -47,7 +55,7 @@ export default function EventCancellationCard({
       return;
     }
 
-    onChanged(true);
+    onChanged();
     setOpen(false);
   }
 
@@ -86,7 +94,7 @@ export default function EventCancellationCard({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-red-400/25 bg-zinc-950 p-4 shadow-2xl shadow-black/60">
+        <div className="fixed left-1/2 top-1/2 z-[100] max-h-[85dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-red-400/25 bg-zinc-950 p-4 shadow-2xl shadow-black/60">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold tracking-[0.18em] text-red-300">EVENT MANAGEMENT</p>
@@ -105,11 +113,15 @@ export default function EventCancellationCard({
           </div>
 
           <p className="mt-2 text-xs leading-5 text-zinc-400">
-            시작 전 이벤트만 취소할 수 있습니다. 취소하면 관련 운영 기록이 삭제되고 반복 일정의 이후 Vol 번호가 당겨집니다.
+            {isCancelled ? "이미 취소된 일정입니다." : preserveRecords
+              ? "취소하면 참가·조 편성·플레이 기록은 유지됩니다."
+              : "취소하면 참가·대기·조 편성·플레이 기록이 삭제됩니다."}
+            {!isCancelled && " 반복 일정은 이후 회차 번호가 당겨집니다."}
+            {canDelete && " 영구 삭제하면 연결된 기록도 함께 삭제됩니다."}
           </p>
 
           <div className="mt-4 grid gap-2">
-            {canCancel && (
+            {canEdit && (
               <Link
                 href={`/events/${eventId}/edit`}
                 onClick={() => setOpen(false)}

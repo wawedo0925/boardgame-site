@@ -61,7 +61,7 @@ function CalendarDialog({ userId, onClose }: { userId: string | null; onClose():
       try {
         const rows: Event[] = [];
         for (let offset = 0; ; offset += 500) {
-          const { data, error } = await createClient().from("events").select("id,title,event_kind,started_at,ended_at,location,event_status")
+          const { data, error } = await createClient().from("events").select("id,title,event_kind,started_at,ended_at,location,event_status").neq("event_status", "CANCELLED")
             .lt("started_at", `${until}T00:00:00+09:00`)
             .gte("started_at", `${from}T00:00:00+09:00`)
             .order("started_at").order("id").range(offset, offset + 499).abortSignal(controller.signal);
@@ -125,7 +125,7 @@ function CalendarDialog({ userId, onClose }: { userId: string | null; onClose():
           const holiday = holidayOn(day);
           const mine = personal.filter(e => occursOn(e.start,e.end,day));
           const meetings = events.filter(e => koreanDay(e.started_at) === day);
-          const entries = [...meetings.map(e => ({ id: e.id, href: `/events/${e.id}`, label: monthTitle(e.event_kind), time: koreanTime(e.started_at), style: e.event_status === "CANCELLED" ? "text-zinc-500 line-through" : colors[e.event_kind] ?? "text-zinc-300 bg-white/5" })), ...mine.map(e => ({ id: `personal-${e.id}`, href: null, label: e.summary, time: koreanTime(e.start), style: "text-sky-300 bg-sky-300/10" }))];
+          const entries = [...meetings.map(e => ({ id: e.id, href: `/events/${e.id}`, label: monthTitle(e.event_kind), time: koreanTime(e.started_at), style: colors[e.event_kind] ?? "text-zinc-300 bg-white/5" })), ...mine.map(e => ({ id: `personal-${e.id}`, href: null, label: e.summary, time: koreanTime(e.start), style: "text-sky-300 bg-sky-300/10" }))];
           return <div key={day} className={`flex min-h-28 min-w-0 flex-col items-stretch border-b border-r border-white/5 p-0.5 text-left align-top sm:min-h-28 sm:p-2 ${selected===day ? "bg-amber-400/10 ring-1 ring-inset ring-amber-400" : "hover:bg-white/5"} ${day.startsWith(month) ? "" : "opacity-40"}`}>
             <button type="button" aria-label={`${day}${holiday ? ` ${holiday}` : ""}, 모임 ${meetings.length}개, 개인 일정 ${mine.length}개`} aria-pressed={selected===day} onClick={() => setSelected(day)} className="min-h-9 text-left">
             <span className={`mb-1 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${day===today ? "bg-amber-400 font-bold text-black" : holiday || index%7===0 ? "text-rose-400" : index%7===6 ? "text-sky-400" : "text-zinc-200"}`}>{Number(day.slice(-2))}</span>
@@ -141,7 +141,7 @@ function CalendarDialog({ userId, onClose }: { userId: string | null; onClose():
         })}
       </div>
       <section aria-live="polite" className="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4"><h3 className="font-bold">{selected.replaceAll("-", ".")} <span className="text-sm text-rose-300">{holidayOn(selected)}</span></h3><div className="mt-3 space-y-2">
-        {dayEvents.map(e => <Link key={e.id} href={`/events/${e.id}`} className="block rounded-xl border border-white/10 p-3 hover:bg-white/5"><span className={`text-sm ${colors[e.event_kind]?.split(" ")[0] ?? "text-amber-300"}`}>{monthTitle(e.event_kind)} · {koreanTime(e.started_at)}{e.event_status === "CANCELLED" ? " · 취소됨" : ""}</span><p className="mt-1 break-words font-semibold">{e.title}</p><p className="mt-1 text-xs text-zinc-400">{formatEventLocation(e.location)} · 상세 보기 →</p></Link>)}
+        {dayEvents.map(e => <Link key={e.id} href={`/events/${e.id}`} className="block rounded-xl border border-white/10 p-3 hover:bg-white/5"><span className={`text-sm ${colors[e.event_kind]?.split(" ")[0] ?? "text-amber-300"}`}>{monthTitle(e.event_kind)} · {koreanTime(e.started_at)}</span><p className="mt-1 break-words font-semibold">{e.title}</p><p className="mt-1 text-xs text-zinc-400">{formatEventLocation(e.location)} · 상세 보기 →</p></Link>)}
         {dayPersonal.map(e => <div key={e.id} className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3"><p className="text-xs text-sky-300">내 구글 일정 · {koreanTime(e.start)}</p><p className="mt-1 break-words">{e.summary}</p></div>)}
         {!loading && !error && !personalLoading && dayEvents.length===0 && dayPersonal.length===0 && <p className="text-sm text-zinc-400">표시할 일정이 없어요.</p>}
       </div></section>

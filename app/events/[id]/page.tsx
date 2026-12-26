@@ -656,7 +656,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                     >
                       로그인 후 참가
                     </Link>
-                  ) : isJoined || isWaitlisted ? (
+                  ) : !isCancelled && (isJoined || isWaitlisted) ? (
                     <button
                       type="button"
                       onClick={handleCancelJoin}
@@ -700,23 +700,12 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                     eventId={eventId}
                     eventTitle={event.title}
                     isCancelled={isCancelled}
-                    canCancel={canEditEvent && isUpcoming && !isCancelled}
-                    canDelete={siteRole === "MAIN_ADMIN" && isUpcoming}
-                    onChanged={(cancelled) =>
-                      setEvent((current) =>
-                        current
-                          ? {
-                              ...current,
-                              event_status: cancelled
-                                ? "CANCELLED"
-                                : "OPEN",
-                              closed_at: cancelled
-                                ? current.closed_at
-                                : null,
-                            }
-                          : current,
-                      )
-                    }
+                    canEdit={canEditEvent && isUpcoming && !isLocked}
+                    canCancel={!isCancelled && (isOwner || (canEditEvent && isUpcoming && !isClosed))}
+                    canDelete={isOwner || (siteRole === "MAIN_ADMIN" && isUpcoming && !isClosed)}
+                    preserveRecords={!isUpcoming || isClosed}
+                    isEnded={isEnded}
+                    onChanged={() => window.location.reload()}
                   />
                 </div>
               </div>
@@ -912,9 +901,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
 
               {isCancelled && (
                 <div className="rounded-3xl border border-red-400/30 bg-red-400/[0.07] px-6 py-5 text-sm font-semibold text-red-200">
-                  이 이벤트는 취소되었습니다. 기존 기록은
-                  보존되지만 참가 및 운영 기능은 사용할 수
-                  없습니다.
+                  취소된 이벤트입니다. 참가와 조 편성은 마감되었습니다.
                 </div>
               )}
 

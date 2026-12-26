@@ -182,6 +182,24 @@ function inDateRange(event: EventRow, filter: DateFilter) {
   return date.getFullYear() === next.getFullYear() && date.getMonth() === next.getMonth();
 }
 
+const fields=`id,title,started_at,ended_at,location,description,created_by,max_participants,participation_fee,event_kind,event_status,murder_mysteries(title),event_participants(id,user_id,participation_role,gm_pending)`;
+
+async function loadHistory(client: ReturnType<typeof createClient>, cancelled: boolean) {
+  const rows: EventRow[] = [];
+  const now = new Date().toISOString();
+  for (;;) {
+    const query = client.from("events").select(fields);
+    const history = cancelled ? query.eq("event_status", "CANCELLED")
+      : query.neq("event_status", "CANCELLED").or(`event_status.eq.CLOSED,ended_at.lt.${now}`);
+    const { data, error } = await history.order("started_at", { ascending: false })
+      .order("id").range(rows.length, rows.length + 199);
+    if (error) throw error;
+    if (!data.length) return rows;
+    rows.push(...data as EventRow[]);
+    if (data.length < 200) return rows;
+  }
+}
+
 export default function EventsPage() {
   const supabase = useMemo(() => createClient(), []);
   const [events, setEvents] = useState<EventRow[]>([]);
@@ -210,10 +228,9 @@ export default function EventsPage() {
       const currentUserId = authData.user?.id ?? null;
       const now=new Date().toISOString();
       const sevenDaysAgo=new Date(Date.now()-7*24*60*60*1000).toISOString();
-      const fields=`id,title,started_at,ended_at,location,description,created_by,max_participants,participation_fee,event_kind,event_status,murder_mysteries(title),event_participants(id,user_id,participation_role,gm_pending)`;
       const [activeResult,recentEndedResult, waitlistResult] = await Promise.all([
-        supabase.from("events").select(fields).neq("event_status", "CLOSED").or(`ended_at.is.null,ended_at.gte.${now}`).order("started_at", { ascending: true }),
-        supabase.from("events").select(fields).or(`and(ended_at.lt.${now},ended_at.gte.${sevenDaysAgo}),and(event_status.eq.CLOSED,started_at.gte.${sevenDaysAgo})`).order("started_at",{ascending:false}),
+        supabase.from("events").select(fields).eq("event_status", "OPEN").or(`ended_at.is.null,ended_at.gte.${now}`).order("started_at", { ascending: true }),
+        supabase.from("events").select(fields).neq("event_status", "CANCELLED").or(`and(ended_at.lt.${now},ended_at.gte.${sevenDaysAgo}),and(event_status.eq.CLOSED,started_at.gte.${sevenDaysAgo})`).order("started_at",{ascending:false}),
         currentUserId
           ? supabase.from("event_waitlist").select("event_id").eq("user_id", currentUserId)
           : Promise.resolve({ data: [], error: null }),
@@ -238,21 +255,44 @@ export default function EventsPage() {
     return () => { active = false; };
   }, [supabase]);
 
-  async function loadAllEndedEvents(){
-    setAllEndedLoading(true);setAllEndedEvents(null);
-    const {data,error}=await supabase.from("events").select(`id,title,started_at,ended_at,location,description,created_by,max_participants,participation_fee,event_kind,event_status,murder_mysteries(title),event_participants(id,user_id,participation_role,gm_pending)`).or(`event_status.eq.CLOSED,ended_at.lt.${new Date().toISOString()}`).order("started_at",{ascending:false}).limit(200);
-    if(error){console.error("전체 종료 일정 조회 오류:",error);setErrorMessage("전체 종료 일정을 불러오지 못했습니다.");setAllEndedEvents([]);}else setAllEndedEvents((data??[]) as EventRow[]);
-    setAllEndedLoading(false);
+  const [cancelledEvents, setCancelledEvents] = useState<EventRow[] | null>(null);
+  useEffect(() => {
+    if (statusFilter !== "cancelled") return;
+    let active = true;
+    loadHistory(supabase, true).then(rows => {
+      if (active) setCancelledEvents(rows);
+    }).catch(() => {
+      if (active) {
+        setErrorMessage("취소 일정을 불러오지 못했습니다.");
+        setCancelledEvents([]);
+      }
+    });
+    return () => { active = false; };
+  }, [statusFilter, supabase]);
+
+  async function loadAllEndedEvents() {
+    setAllEndedLoading(true);
+    try {
+      setAllEndedEvents(await loadHistory(supabase, false));
+    } catch {
+      setErrorMessage("전체 종료 일정을 불러오지 못했습니다.");
+    } finally {
+      setAllEndedLoading(false);
+    }
   }
 
+  const listed = useMemo(() => statusFilter === "cancelled" ? cancelledEvents ?? []
+    : events.filter(event => event.event_status === "OPEN" && getStatus(event) !== "종료"),
+    [statusFilter, cancelledEvents, events]);
+
   const counts = useMemo(() => ({
-    joined: events.filter((event) => event.event_participants?.some((p) => p.user_id === userId)).length,
-    waitlisted: events.filter((event) => waitlistedIds.has(event.id)).length,
-    created: events.filter((event) => event.created_by === userId).length,
-  }), [events, userId, waitlistedIds]);
+    joined: listed.filter((event) => event.event_participants?.some((p) => p.user_id === userId)).length,
+    waitlisted: listed.filter((event) => waitlistedIds.has(event.id)).length,
+    created: listed.filter((event) => event.created_by === userId).length,
+  }), [listed, userId, waitlistedIds]);
 
   const filteredEvents = useMemo(() => {
-    return events.filter((event) => {
+    return listed.filter((event) => {
       const status = getStatus(event);
       if (status === "종료") return false;
       if (statusFilter === "upcoming" && status !== "예정") return false;
@@ -265,8 +305,8 @@ export default function EventsPage() {
       if (myFilter === "waitlisted" && !waitlistedIds.has(event.id)) return false;
       if (myFilter === "created" && event.created_by !== userId) return false;
       return true;
-    }).sort((a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime() || a.id.localeCompare(b.id));
-  }, [dateFilter, events, kindFilter, myFilter, selectedDate, statusFilter, userId, waitlistedIds]);
+    }).sort(statusFilter === "cancelled" ? newestFirst : (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime() || a.id.localeCompare(b.id));
+  }, [dateFilter, listed, kindFilter, myFilter, selectedDate, statusFilter, userId, waitlistedIds]);
 
   const endedEvents = useMemo(() => events.filter((event) => getStatus(event) === "종료"
     && onSelectedDate(event, endedSelectedDate)
@@ -287,14 +327,14 @@ export default function EventsPage() {
 
     <section className="mx-auto max-w-7xl px-5 py-10 sm:px-6 sm:py-16">
       {userId && <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {([ ["all", "전체", events.length], ["joined", "참가 중", counts.joined], ["waitlisted", "대기 중", counts.waitlisted], ["created", "내가 만든", counts.created] ] as const).map(([value, label, count]) =>
+        {([ ["all", "전체", listed.length], ["joined", "참가 중", counts.joined], ["waitlisted", "대기 중", counts.waitlisted], ["created", "내가 만든", counts.created] ] as const).map(([value, label, count]) =>
           <button key={value} onClick={() => setMyFilter(value)} className={`rounded-2xl border px-3 py-3 text-sm font-semibold transition ${myFilter === value ? "border-amber-400 bg-amber-400 text-zinc-950" : "border-white/10 bg-white/[0.03] text-zinc-300 hover:border-amber-400/40"}`}>{label} <span className="ml-1 opacity-70">{count}</span></button>)}
       </div>}
 
       <div className="mb-5 grid grid-cols-2 gap-3 rounded-3xl border border-white/10 bg-white/[0.03] p-4 lg:grid-cols-5">
         <button type="button" aria-haspopup="dialog" onClick={() => setShowKindFilter(true)} className={selectClass}>필터 · {kindFilter === "all" ? "전체 종류" : getKindMeta(kindFilter).label}</button>
         <select aria-label="일정 기간" value={selectedDate ? "selected" : dateFilter} onChange={(e) => { setSelectedDate(""); setDateFilter(e.target.value as DateFilter); }} className={selectClass}>{selectedDate && <option value="selected" disabled>{selectedDate}</option>}<option value="all">전체 일정</option><option value="week">이번 주</option><option value="month">이번 달</option><option value="next-month">다음 달</option></select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className={selectClass}><option value="all">예정·진행</option><option value="upcoming">예정</option><option value="ongoing">진행 중</option><option value="cancelled">취소됨</option></select>
+        <select aria-label="이벤트 진행 상태" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className={selectClass}><option value="all">예정·진행</option><option value="upcoming">예정</option><option value="ongoing">진행 중</option><option value="cancelled">취소됨</option></select>
         <p className="flex items-center justify-center px-4 py-3 text-sm text-zinc-400">다가오는 일정순 ↑</p>
         <button type="button" aria-haspopup="dialog" onClick={() => setShowEnded(true)} className="col-span-2 rounded-2xl border border-white/10 bg-zinc-900 px-4 py-3 text-sm text-zinc-300 hover:border-amber-400/60 lg:col-span-1">종료 이벤트 표시</button>
       </div>
@@ -302,7 +342,7 @@ export default function EventsPage() {
       <div className="mb-5 flex items-center justify-between"><p className="text-sm text-zinc-400">표시된 이벤트 <span className="font-semibold text-amber-400">{filteredEvents.length}</span>개</p><button onClick={() => { setDateFilter("all"); setSelectedDate(""); setStatusFilter("all"); setKindFilter("all"); setMyFilter("all"); }} className="text-xs text-zinc-500 hover:text-zinc-200">필터 초기화</button></div>
       {selectedDate && <p className="mb-5 text-sm text-zinc-400">{selectedDate}의 지난 이벤트는 <button type="button" onClick={() => { setEndedSelectedDate(selectedDate); setEndedKindFilter(kindFilter); setShowEnded(true); }} className="text-amber-300 underline underline-offset-4">종료 이벤트에서 보기</button></p>}
 
-      {loading ? <div className="space-y-5">{[1,2,3].map((n) => <div key={n} className="h-48 animate-pulse rounded-3xl border border-white/10 bg-white/[0.03]" />)}</div>
+      {loading || (statusFilter === "cancelled" && !cancelledEvents) ? <div className="space-y-5">{[1,2,3].map((n) => <div key={n} className="h-48 animate-pulse rounded-3xl border border-white/10 bg-white/[0.03]" />)}</div>
       : errorMessage ? <div className="rounded-3xl border border-red-400/20 bg-red-400/5 px-6 py-14 text-center text-red-300">{errorMessage}</div>
       : filteredEvents.length === 0 ? <div className="rounded-3xl border border-dashed border-white/15 px-6 py-16 text-center"><p className="text-xl font-semibold">조건에 맞는 이벤트가 없습니다.</p><p className="mt-3 text-sm text-zinc-500">필터를 변경하거나 새로운 이벤트를 만들어보세요.</p></div>
       : <div className="space-y-5">{filteredEvents.map((event) => {
