@@ -1,5 +1,6 @@
 "use client";
 
+import { countsTowardsCapacity } from "@/lib/events/capacity";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -8,7 +9,7 @@ import { formatEventLocation } from "@/lib/events/location";
 import { getEventGuideSummary } from "@/lib/events/guide";
 import EventsMonthCalendar from "@/components/events/EventsMonthCalendar";
 
-type EventParticipant = { id: string; user_id: string; participation_role: string; gm_pending: boolean };
+type EventParticipant = { id: string; user_id: string; attendance_status: string | null; participation_role: string; gm_pending: boolean };
 type EventRow = {
   id: string;
   title: string;
@@ -182,7 +183,7 @@ function inDateRange(event: EventRow, filter: DateFilter) {
   return date.getFullYear() === next.getFullYear() && date.getMonth() === next.getMonth();
 }
 
-const fields=`id,title,started_at,ended_at,location,description,created_by,max_participants,participation_fee,event_kind,event_status,murder_mysteries(title),event_participants(id,user_id,participation_role,gm_pending)`;
+const fields=`id,title,started_at,ended_at,location,description,created_by,max_participants,participation_fee,event_kind,event_status,murder_mysteries(title),event_participants(id,user_id,participation_role,gm_pending,attendance_status)`;
 
 async function loadHistory(client: ReturnType<typeof createClient>, cancelled: boolean) {
   const rows: EventRow[] = [];
@@ -286,7 +287,7 @@ export default function EventsPage() {
     [statusFilter, cancelledEvents, events]);
 
   const counts = useMemo(() => ({
-    joined: listed.filter((event) => event.event_participants?.some((p) => p.user_id === userId)).length,
+    joined: listed.filter((event) => event.event_participants?.some((p) => p.user_id === userId && p.attendance_status !== "ABSENT")).length,
     waitlisted: listed.filter((event) => waitlistedIds.has(event.id)).length,
     created: listed.filter((event) => event.created_by === userId).length,
   }), [listed, userId, waitlistedIds]);
@@ -300,7 +301,7 @@ export default function EventsPage() {
       if (statusFilter === "cancelled" && status !== "취소됨") return false;
       if (selectedDate ? !onSelectedDate(event, selectedDate) : !inDateRange(event, dateFilter)) return false;
       if (kindFilter !== "all" && event.event_kind !== kindFilter) return false;
-      const joined = event.event_participants?.some((p) => p.user_id === userId) ?? false;
+      const joined = event.event_participants?.some((p) => p.user_id === userId && p.attendance_status !== "ABSENT") ?? false;
       if (myFilter === "joined" && !joined) return false;
       if (myFilter === "waitlisted" && !waitlistedIds.has(event.id)) return false;
       if (myFilter === "created" && event.created_by !== userId) return false;
@@ -348,7 +349,7 @@ export default function EventsPage() {
       : <div className="space-y-5">{filteredEvents.map((event) => {
         const status = getStatus(event);
         const kind = getKindMeta(event.event_kind ?? "BOARDGAME");
-        const joined = event.event_participants?.some((p) => p.user_id === userId) ?? false;
+        const joined = event.event_participants?.some((p) => p.user_id === userId && p.attendance_status !== "ABSENT") ?? false;
         const waitlisted = waitlistedIds.has(event.id);
         const created = event.created_by === userId;
         const mysteryTitle = getMysteryTitle(event.murder_mysteries);
@@ -356,7 +357,7 @@ export default function EventsPage() {
           <div className="grid lg:grid-cols-[180px_1fr_190px]">
             <div className="border-b border-white/10 p-6 lg:border-b-0 lg:border-r"><p className="text-base font-bold text-amber-400">{formatDate(event.started_at)}</p><p className="mt-2 text-3xl font-black tracking-tight">{formatDay(event.started_at)}</p><p className="mt-2 text-base font-semibold text-zinc-300">{formatTimeRange(event.started_at, event.ended_at)}</p></div>
             <div className="p-6"><div className="flex flex-wrap gap-2"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${kind.className}`}>{kind.label}</span><span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(status)}`}>{status}</span>{joined && <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300">참가 중</span>}{waitlisted && <span className="rounded-full bg-sky-400/10 px-3 py-1 text-xs font-semibold text-sky-300">대기 중</span>}{created && <span className="rounded-full bg-violet-400/10 px-3 py-1 text-xs font-semibold text-violet-300">내가 만든 이벤트</span>}</div>
-              <h2 className="mt-4 text-2xl font-bold">{renderEventTitle(event)}</h2>{event.event_kind === "MURDER_MYSTERY" && mysteryTitle && <p className="mt-2 text-sm font-semibold text-red-300">진행 작품 · {mysteryTitle}</p>}<p className="mt-3 line-clamp-2 leading-7 text-zinc-400">{getEventGuideSummary(event)}</p><div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-400"><p>장소 <span className="text-zinc-200">{formatEventLocation(event.location)}</span></p><p>참여 <span className="text-zinc-200">{event.event_participants?.filter(p => event.event_kind !== "MURDER_MYSTERY" || (p.participation_role === "PLAYER" && !p.gm_pending)).length ?? 0}명 / {event.max_participants ?? "무제한"}</span></p></div>
+              <h2 className="mt-4 text-2xl font-bold">{renderEventTitle(event)}</h2>{event.event_kind === "MURDER_MYSTERY" && mysteryTitle && <p className="mt-2 text-sm font-semibold text-red-300">진행 작품 · {mysteryTitle}</p>}<p className="mt-3 line-clamp-2 leading-7 text-zinc-400">{getEventGuideSummary(event)}</p><div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-400"><p>장소 <span className="text-zinc-200">{formatEventLocation(event.location)}</span></p><p>참여 <span className="text-zinc-200">{event.event_participants?.filter(p => countsTowardsCapacity(event.event_kind, p)).length ?? 0}명 / {event.max_participants ?? "무제한"}</span></p></div>
             </div>
             <div className="flex items-center border-t border-white/10 p-6 lg:border-l lg:border-t-0"><Link href={`/events/${event.id}`} className="w-full rounded-2xl bg-amber-400 px-5 py-3 text-center font-semibold text-zinc-950 hover:bg-amber-300">상세 보기</Link></div>
           </div></article>;

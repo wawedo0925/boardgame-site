@@ -1,5 +1,6 @@
 "use client";
 
+import { countsTowardsCapacity } from "@/lib/events/capacity";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -396,7 +397,9 @@ function EventDetailPage({ eventId }: { eventId: string }) {
     };
   }, [eventId, supabase, reloadParticipation]);
 
-  const isJoined = participants.some(
+  const activeParticipants = useMemo(() => highlightedParticipants.filter(p => p.attendance_status !== "ABSENT"), [highlightedParticipants]);
+  const isAbsent = participants.some(p => p.user_id === user?.id && p.attendance_status === "ABSENT");
+  const isJoined = activeParticipants.some(
     (participant) => participant.user_id === user?.id,
   );
 
@@ -424,7 +427,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
   const isUpcoming = event ? new Date(event.started_at) > now : false;
   const isLocked = isClosed || isCancelled;
   const participationFee = event?.participation_fee ?? (event?.event_kind === "MURDER_MYSTERY" ? 13000 : ["BOARDGAME", "CLOCKTOWER", "HOLDEM"].includes(event?.event_kind ?? "") ? 10000 : 0);
-  const playerCount = participants.filter(p => event?.event_kind !== "MURDER_MYSTERY" || (p.participation_role === "PLAYER" && !p.gm_pending)).length;
+  const playerCount = participants.filter(p => countsTowardsCapacity(event?.event_kind, p)).length;
   const isAtCapacity = Boolean(event?.max_participants !== null && playerCount >= (event?.max_participants ?? 0));
   const [benefit, setBenefit] = useState<{ key: string; eligible: boolean; applied: boolean } | null>(null);
   const [award, setAward] = useState<{ key: string; place: number; allowance: number | null; used: number; eligible: boolean; applied: boolean } | null>(null);
@@ -451,7 +454,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
   const balance = !prize ? "" : prize.allowance === null ? "1월 무제한"
     : `${prize.used}회 사용 · ${Math.max(0, prize.allowance - prize.used)}/${prize.allowance}회 남음`;
   const awardButton = prize && !isEnded && !isCancelled && (isUpcoming || prize.applied) ? (
-    prize.eligible && !isJoined && !isWaitlisted && !isAtCapacity && !isLocked && isUpcoming ?
+    prize.eligible && !isAbsent && !isJoined && !isWaitlisted && !isAtCapacity && !isLocked && isUpcoming ?
       <button type="button" disabled={isActionLoading} onClick={() => {
         setFreeJoin("challengers");
         setJoinDialogOpen(true);
@@ -463,7 +466,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
         🏆 {prize.applied ? "대회 무료참여 적용" : "대회 혜택"} · {balance}
       </p>
   ) : null;
-  const birthdayButton = benefit?.key === benefitKey && benefit.eligible && !isJoined && !isWaitlisted && !isAtCapacity && !isLocked && !isEnded && isUpcoming ? (
+  const birthdayButton = benefit?.key === benefitKey && benefit.eligible && !isAbsent && !isJoined && !isWaitlisted && !isAtCapacity && !isLocked && !isEnded && isUpcoming ? (
     <button type="button" disabled={isActionLoading} onClick={() => {
       setFreeJoin("birthday");
       setJoinDialogOpen(true);
@@ -657,14 +660,14 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                     >
                       로그인 후 참가
                     </Link>
-                  ) : !isCancelled && (isJoined || isWaitlisted) ? (
+                  ) : !isCancelled && (isJoined || isWaitlisted || isAbsent) ? (
                     <button
                       type="button"
                       onClick={handleCancelJoin}
                       disabled={isActionLoading || isCreator}
                       className="rounded-2xl border border-white/15 px-6 py-3 font-semibold text-zinc-200 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {isCreator
+                      {isAbsent ? (isCreator ? "불참 처리됨" : "불참 처리됨 · 참가 취소") : isCreator
                         ? "생성자 참가 중"
                         : isActionLoading
                           ? "처리 중..."
@@ -971,7 +974,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                     participants={highlightedParticipants}
                     canManage
                     isClosed={isLocked}
-                    onChanged={loadParticipants}
+                    onChanged={reloadParticipation}
                   />
               )}
 
@@ -993,11 +996,11 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                   canManage={canManage || siteRole === "RULE_MASTER"}
                   isClosed={isLocked}
                 />
-              ) : event.event_kind === "CLOCKTOWER" && (canManage || participants.some(p => p.user_id === user?.id)) ? (
+              ) : event.event_kind === "CLOCKTOWER" && (canManage || isJoined) ? (
                 <ClocktowerResultPanel
                   eventId={eventId}
                   title={event.title}
-                  participants={participants}
+                  participants={activeParticipants}
                   canManage={canManage}
                   isMainAdmin={siteRole === "MAIN_ADMIN"}
                   isClosed={isLocked}
@@ -1017,11 +1020,11 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                 <h2 className="text-xl font-bold">참가자</h2>
 
                 <span className="rounded-full bg-amber-400/10 px-3 py-1 text-sm font-semibold text-amber-300">
-                  {participants.length}명
+                  {activeParticipants.length}명
                 </span>
               </div>
 
-              {participants.length === 0 ? (
+              {activeParticipants.length === 0 ? (
                 <div className="py-12 text-center">
                   <p className="text-sm text-zinc-500">
                     아직 참가자가 없습니다.
@@ -1029,7 +1032,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                 </div>
               ) : (
                 <div className="mt-6 space-y-3">
-                  {highlightedParticipants.map((participant) => {
+                  {activeParticipants.map((participant) => {
                     const participantName = makeParticipantName(
                       participant.profile,
                     );
@@ -1133,7 +1136,7 @@ function EventDetailPage({ eventId }: { eventId: string }) {
                 {birthdayButton}
                 {awardButton}
                 {!user ? <Link href="/login" className="flex min-h-14 w-full items-center justify-center rounded-2xl bg-amber-400 px-10 text-base font-black text-zinc-950 sm:w-[360px]">로그인 후 참가</Link>
-                  : isJoined || isWaitlisted ? <button type="button" onClick={handleCancelJoin} disabled={isActionLoading || isCreator} className="min-h-14 w-full rounded-2xl border border-white/15 px-10 text-base font-bold text-zinc-200 disabled:opacity-50 sm:w-[360px]">{isCreator ? "생성자 참가 중" : isWaitlisted ? "대기 신청 취소" : "이벤트 나가기"}</button>
+                  : isJoined || isWaitlisted || isAbsent ? <button type="button" onClick={handleCancelJoin} disabled={isActionLoading || isCreator} className="min-h-14 w-full rounded-2xl border border-white/15 px-10 text-base font-bold text-zinc-200 disabled:opacity-50 sm:w-[360px]">{isAbsent ? (isCreator ? "불참 처리됨" : "불참 처리됨 · 참가 취소") : isCreator ? "생성자 참가 중" : isWaitlisted ? "대기 신청 취소" : "이벤트 나가기"}</button>
                   : <button type="button" onClick={openJoinDialog} disabled={isActionLoading} className="min-h-14 w-full rounded-2xl bg-amber-400 px-10 text-base font-black text-zinc-950 disabled:opacity-50 sm:w-[360px]">{isAtCapacity ? "대기 신청" : "참가 신청"}</button>}
                 </div>
               </div>

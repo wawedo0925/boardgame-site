@@ -192,6 +192,7 @@ export default function AttendanceManager({
       await onChanged();
     } catch (error) {
       console.error("출석 상태 변경 오류:", error);
+      await onChanged();
 
       alert(
         error instanceof Error
@@ -252,7 +253,7 @@ export default function AttendanceManager({
           <h2 className="mt-1 text-2xl font-bold">이벤트 출석</h2>
 
           <p className="mt-2 text-sm text-zinc-500">
-            참가자는 기본으로 출석 처리됩니다. 오지 않는 멤버만 불참으로 변경해 주세요.
+            불참으로 바꾸면 참가 명단과 정원에서 빠집니다. 모임 시작 전에는 대기자가 순서대로 자동 참가합니다.
           </p>
         </div>
 
@@ -310,7 +311,7 @@ export default function AttendanceManager({
         participants.length > 0 && (
           <div className="mt-5 rounded-2xl border border-dashed border-white/10 px-4 py-4 text-center">
             <p className="text-sm text-zinc-500">
-              참가자 {participants.length}명 · 명단 보기를 누르면
+              참가자 {participants.length - counts.ABSENT}명 · 명단 보기를 누르면
               출석 상태를 관리할 수 있습니다.
             </p>
           </div>

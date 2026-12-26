@@ -104,7 +104,12 @@ export default function GroupPlaySection({ eventId, participants, currentUserId,
 
   const load = useCallback(async () => {
     const [groups, eventGames, removedNames] = await Promise.all([getEventGroups(supabase, eventId), getEventGames(supabase, eventId), getArchivedGroupNames(supabase, eventId)]);
-    const storedDrafts = groups.map(group => ({ id: group.id, name: group.name, sessionId: null, ruleMasterUserId: group.rule_master_user_id, userIds: group.members.map(member => member.user_id) }));
+    const absent = new Set(participants.filter(p => p.attendance_status === "ABSENT").map(p => p.user_id));
+    const storedDrafts = groups.map(group => ({
+      id: group.id, name: group.name, sessionId: null,
+      ruleMasterUserId: group.rule_master_user_id && absent.has(group.rule_master_user_id) ? null : group.rule_master_user_id,
+      userIds: group.members.map(member => member.user_id).filter(id => !absent.has(id)),
+    }));
     setDrafts(editable ? withDefaultGroups(storedDrafts, participants, draftId, removedNames) : storedDrafts);
     setSavedGroups(Object.fromEntries(groups.map(group => [group.id, groupSignature({id:group.id,name:group.name,sessionId:null,ruleMasterUserId:group.rule_master_user_id,userIds:group.members.map(member=>member.user_id)})])));
     setGames(eventGames);

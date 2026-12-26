@@ -1,3 +1,4 @@
+import { countsTowardsCapacity } from "@/lib/events/capacity";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +17,7 @@ type HomeEvent = {
   event_kind: "BOARDGAME" | "MURDER_MYSTERY" | "CLOCKTOWER" | "HOLDEM" | "GENERAL";
   participation_fee: number | null;
   max_participants: number | null;
-  event_participants: { id: string; participation_role: string; gm_pending: boolean }[] | null;
+  event_participants: { id: string; attendance_status: string | null; participation_role: string; gm_pending: boolean }[] | null;
 };
 
 function eventKindLabel(kind: HomeEvent["event_kind"]) {
@@ -47,7 +48,7 @@ function eventTime(value: string) {
 
 function remainingSeats(event: HomeEvent) {
   if (event.max_participants === null) return null;
-  return Math.max(0, event.max_participants - (event.event_participants?.filter(p => event.event_kind !== "MURDER_MYSTERY" || (p.participation_role === "PLAYER" && !p.gm_pending)).length ?? 0));
+  return Math.max(0, event.max_participants - (event.event_participants?.filter(p => countsTowardsCapacity(event.event_kind, p)).length ?? 0));
 }
 
 export default async function Home() {
@@ -64,7 +65,7 @@ export default async function Home() {
       .limit(2).abortSignal(signal),
     supabase
       .from("events")
-      .select("id,title,started_at,ended_at,location,description,event_kind,participation_fee,max_participants,event_participants(id,participation_role,gm_pending)")
+      .select("id,title,started_at,ended_at,location,description,event_kind,participation_fee,max_participants,event_participants(id,participation_role,gm_pending,attendance_status)")
       .gte("started_at", now)
       .eq("event_status", "OPEN")
       .order("started_at", { ascending: true })
