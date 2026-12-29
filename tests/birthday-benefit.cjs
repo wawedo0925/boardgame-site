@@ -23,7 +23,7 @@ async function run() {
     create function join_event_with_capacity(uuid) returns text language plpgsql as $$
     begin
       insert into event_participants(event_id,user_id) values($1,auth.uid());
-      insert into notifications values('330488c9-cce1-4758-a70a-3ff63b676ea8','EVENT_JOINED','새 참가자','회원님이 참가했습니다.',
+      insert into notifications values('330488c9-cce1-4758-a70a-3ff63b676ea8','EVENT_JOINED','새 참가자','회원님이 1/7 보겜에 참가했습니다.',
         'participant:'||$1||':'||auth.uid()||':insert:'||gen_random_uuid());
       return 'JOINED';
     end $$;
@@ -38,6 +38,7 @@ async function run() {
   await db.exec(fs.readFileSync('supabase/migrations/20260921020000_murder_late_notification.sql','utf8').split('do $$\ndeclare source text; anchor text;')[0].split('do $$\r\ndeclare source text; anchor text;')[0]+'commit;');
   await db.exec(fs.readFileSync('supabase/migrations/20261218010000_birthday_benefit.sql','utf8')
     .replaceAll('now()',"current_setting('app.clock')::timestamptz"));
+  await db.exec(fs.readFileSync('supabase/migrations/20261229020000_short_free_join_notices.sql','utf8'));
   await db.exec('select save_my_birthday(2,29)');
   assert.equal((await status(3)).birthday,'02-29');
   await assert.rejects(db.exec('select save_my_birthday(2,30)'));
@@ -57,8 +58,8 @@ async function run() {
   assert.equal((await status(3)).eligible,true);
   await db.query("select join_birthday_event($1,'2027-01-07 11:15Z')",[id(3)]);
   const notice=(await db.query("select * from notifications")).rows[0];
-  assert.equal(notice.title,'늦참 · 생일자 참여');
-  assert.match(notice.message,/20:15 도착 예정/);
+  assert.equal(notice.title,'늦참 20:15');
+  assert.equal(notice.message,'회원님이 1/7 보겜에 무료 참했습니다(생일)');
   await assert.rejects(db.query('select owner_event_birthdays($1)',[id(3)]));
   await db.exec("set app.actor='330488c9-cce1-4758-a70a-3ff63b676ea8'");
   assert.equal((await db.query('select owner_event_birthdays($1) as labels',[id(3)])).rows[0].labels[id(1)],'1월 15일');
@@ -68,7 +69,7 @@ async function run() {
   await assert.rejects(db.exec(`insert into event_refund_requests values('${id(3)}',auth.uid())`));
   await db.exec(`delete from event_participants where event_id='${id(3)}'`);
   await join(4);
-  assert.equal((await db.query("select count(*) as n from notifications where title='생일자 참여'")).rows[0].n,1);
+  assert.equal((await db.query("select count(*) as n from notifications where title='무료 참여' and message='회원님이 1/7 보겜에 무료 참했습니다(생일)'")).rows[0].n,1);
   await db.exec("select save_my_birthday(2,1); set app.clock='2027-01-31 15:00Z'");
   await assert.rejects(join(5));
   assert.equal((await status(5)).used,true);
