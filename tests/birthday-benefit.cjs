@@ -39,8 +39,11 @@ async function run() {
   await db.exec(fs.readFileSync('supabase/migrations/20261218010000_birthday_benefit.sql','utf8')
     .replaceAll('now()',"current_setting('app.clock')::timestamptz"));
   await db.exec(fs.readFileSync('supabase/migrations/20261229020000_short_free_join_notices.sql','utf8'));
-  await db.exec('select save_my_birthday(2,29)');
+  await db.exec(`insert into auth.users values ('${id(99)}'); set app.actor='${id(99)}'; select save_my_birthday(2,29)`);
+  await db.exec(fs.readFileSync('supabase/migrations/20261229030000_lock_saved_birthday.sql','utf8'));
+  await assert.rejects(db.exec('select save_my_birthday(1,15)'), /BIRTHDAY_ALREADY_SAVED/);
   assert.equal((await status(3)).birthday,'02-29');
+  await db.exec(`set app.actor='${id(1)}'`);
   await assert.rejects(db.exec('select save_my_birthday(2,30)'));
   await db.exec('select save_my_birthday(1,15)');
   await assert.rejects(join(3));
@@ -70,7 +73,9 @@ async function run() {
   await db.exec(`delete from event_participants where event_id='${id(3)}'`);
   await join(4);
   assert.equal((await db.query("select count(*) as n from notifications where title='무료 참여' and message='회원님이 1/7 보겜에 무료 참했습니다(생일)'")).rows[0].n,1);
-  await db.exec("select save_my_birthday(2,1); set app.clock='2027-01-31 15:00Z'");
+  await assert.rejects(db.exec('select save_my_birthday(2,1)'), /BIRTHDAY_ALREADY_SAVED/);
+  assert.equal((await status(3)).birthday,'01-15');
+  await db.exec("set app.clock='2027-01-31 15:00Z'");
   await assert.rejects(join(5));
   assert.equal((await status(5)).used,true);
   console.log("PASS birthday benefit");
